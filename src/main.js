@@ -430,13 +430,16 @@ class Game {
         };
       }
     }
-    // Blueprint build target: the empty ghost cell directly under the cursor. Any
-    // held item works (auto-snap places the block that cell needs), so building is
-    // just "click the glowing outlines".
-    this.aimGhost = this.pickGhostCell();
-
     const held = this.inventory.held();
     const kind = held ? ITEMS[held.id].kind : null;
+
+    // Blueprint build target: the empty ghost cell directly under the cursor. Any
+    // non-tool held item works (auto-snap places the block that cell needs), so
+    // building is just "click the glowing outlines". When a tool (hammer) is
+    // selected, auto-snap is disabled so left-click always breaks the aimed block
+    // — you can chop a tree that sits inside/behind the blueprint instead of the
+    // fill taking priority.
+    this.aimGhost = kind === "tool" ? null : this.pickGhostCell();
 
     if (this.aimGhost) {
       // Highlight the ghost we'd fill, in a build colour.
