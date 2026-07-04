@@ -83,6 +83,7 @@
 | #23 | 07-04 | 文書 | dev_log最新化（Codex修正の記録・第2章キャラ確定） |
 | #24 | 07-04 | 基盤 | e2e回帰テストをリポジトリ収載（test:e2e＋PR時CI）。リファクタリング1/4 |
 | #25 | 07-04 | 基盤 | 職業復活をデータ駆動化（jobs.js＋JobManager、復活状態をセーブ保存）。リファクタリング2/4 |
+| #26 | 07-04 | 基盤 | main.jsから農業・収納・戦闘システムを systems/ へ分離（挙動不変）。リファクタリング3/4 |
 
 > 傾向メモ: #5〜#16 は「MVPを実プレイして出た不具合」の連続修正フェーズ。
 > 特に **「葉(LEAVES)を solid ゆえ地面と誤認する」** バグ系統（影/設計図/配置）と、
@@ -168,7 +169,7 @@
 |---|---|---|---|
 | 1 | E: 回帰テストのリポジトリ収載 | `tests/` にストーリー通し・設計図・セーブ/ロードのe2eを収載、`npm run test:e2e`、PR時のGitHub Actions実行 | PR #24 |
 | 2 | A: 職業復活のデータ駆動化 | `src/game/jobs.js` に職業定義（名前/説明/進捗）と JobManager を集約。復活状態を `save.jobs.revived` に明示保存、旧セーブは「PREPARE以降=農民復活」ルールで自動移行 | PR #25 |
-| 3 | C: main.js の分割 | 農業(FarmingSystem)・収納(StorageSystem)・戦闘(CombatSystem)を `src/systems/` へ、雑談台詞を `src/content/smalltalk.js` へ抽出。エンティティが使う ctx API は main.js のファサードで不変 | 実施中 |
+| 3 | C: main.js の分割 | 農業(FarmingSystem)・収納(StorageSystem)・戦闘(CombatSystem)を `src/systems/` へ、雑談台詞を `src/content/smalltalk.js` へ抽出。エンティティが使う ctx API は main.js のファサードで不変 | PR #26 |
 | 4 | D: ワールドバージョン管理 | セーブに worldVersion を記録し、地形生成変更時の互換を明示的に扱う | 未着手 |
 | － | B: シナリオのデータ駆動化 | 第2章を新形式（ステージ定義＋台詞データ）で実装し、安定後に第1章を移植する**段階式** | 第2章と同時 |
 
