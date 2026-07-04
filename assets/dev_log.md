@@ -168,7 +168,7 @@
 |---|---|---|---|
 | 1 | E: 回帰テストのリポジトリ収載 | `tests/` にストーリー通し・設計図・セーブ/ロードのe2eを収載、`npm run test:e2e`、PR時のGitHub Actions実行 | PR #24 |
 | 2 | A: 職業復活のデータ駆動化 | `src/game/jobs.js` に職業定義（名前/説明/進捗）と JobManager を集約。復活状態を `save.jobs.revived` に明示保存、旧セーブは「PREPARE以降=農民復活」ルールで自動移行 | PR #25 |
-| 3 | C: main.js の分割 | 農業・収納・戦闘補助・インタラクトを `systems/` へ、雑談等コンテンツを `content/` へ抽出 | 未着手 |
+| 3 | C: main.js の分割 | 農業(FarmingSystem)・収納(StorageSystem)・戦闘(CombatSystem)を `src/systems/` へ、雑談台詞を `src/content/smalltalk.js` へ抽出。エンティティが使う ctx API は main.js のファサードで不変 | 実施中 |
 | 4 | D: ワールドバージョン管理 | セーブに worldVersion を記録し、地形生成変更時の互換を明示的に扱う | 未着手 |
 | － | B: シナリオのデータ駆動化 | 第2章を新形式（ステージ定義＋台詞データ）で実装し、安定後に第1章を移植する**段階式** | 第2章と同時 |
 

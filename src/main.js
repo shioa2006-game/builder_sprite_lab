@@ -8,6 +8,10 @@ import { PropRenderer } from "./world/props.js";
 import { ITEMS, Inventory, itemForBlock } from "./game/items.js";
 import { QuestManager, stageIndex } from "./game/quests.js";
 import { JobManager } from "./game/jobs.js";
+import { FarmingSystem } from "./systems/farming.js";
+import { StorageSystem } from "./systems/storage.js";
+import { CombatSystem } from "./systems/combat.js";
+import { SMALL_TALK, SMALL_TALK_FALLBACK } from "./content/smalltalk.js";
 import { DayNight } from "./game/daynight.js";
 import { BlueprintManager } from "./game/blueprints.js";
 import { DefenseEvent } from "./game/defense.js";
@@ -58,11 +62,13 @@ class Game {
     this.daynight = new DayNight();
     this.baseLevel = 0;
 
-    // Runtime cell indexes (workbenches, farmland, growing crops).
+    // Gameplay systems + runtime cell indexes. World changes are dispatched to
+    // each system from onWorldChange (see the delegate getters/methods below —
+    // entities and quests reach these through the game "ctx" facade).
     this.workbenches = new Set();
-    this.farmland = new Set();
-    this.cropGrowth = new Map();
-    this.storages = new Map();
+    this.farming = new FarmingSystem(this);
+    this.storage = new StorageSystem(this);
+    this.combat = new CombatSystem(this);
     this.world.onChange((x, y, z, id, prev) => this.onWorldChange(x, y, z, id, prev));
 
     this.chunks = new ChunkRenderer(this.world, this.scene);
@@ -133,8 +139,8 @@ class Game {
         this.inventory.slots[b] = t;
         this.inventory.emit();
       },
-      storeItem: (i) => this.storeItem(i),
-      takeStoredItem: (i) => this.takeStoredItem(i),
+      storeItem: (i) => this.storage.storeItem(i),
+      takeStoredItem: (i) => this.storage.takeStoredItem(i),
     };
 
     this.toastCooldowns = new Map();
@@ -174,7 +180,7 @@ class Game {
     this.chunks.buildAll();
     this.props.rebuildAll();
     this.inventory.load(data.inventory);
-    this.loadStorages(data.storages ?? []);
+    this.storage.load(data.storages ?? []);
     this.quests.load(data.stage);
     this.jobs.load(data.jobs, this.quests.stage);
     this.daynight.hour = data.time?.hour ?? 8;
@@ -214,16 +220,16 @@ class Game {
 
   rescanWorld() {
     this.workbenches.clear();
-    this.farmland.clear();
-    this.cropGrowth.clear();
+    this.farming.clearIndex();
     for (let z = 0; z < WORLD.D; z += 1) {
       for (let x = 0; x < WORLD.W; x += 1) {
         for (let y = 0; y < WORLD.H; y += 1) {
           const id = this.world.get(x, y, z);
-          if (id === B.WORKBENCH) this.workbenches.add(cellKey(x, y, z));
-          if (id === B.FARMLAND) this.farmland.add(cellKey(x, y, z));
-          if (id === B.CROP1 || id === B.CROP2) this.cropGrowth.set(cellKey(x, y, z), 0);
+          if (id === B.AIR) continue;
+          const key = cellKey(x, y, z);
+          if (id === B.WORKBENCH) this.workbenches.add(key);
           if (id === B.BANNER) this.bannerEntity.pos.set(x + 0.5, y, z + 0.5);
+          this.farming.indexCell(key, id);
         }
       }
     }
@@ -233,15 +239,9 @@ class Game {
     const key = cellKey(x, y, z);
     if (id === B.WORKBENCH) this.workbenches.add(key);
     else if (prev === B.WORKBENCH) this.workbenches.delete(key);
-    if (id === B.FARMLAND) this.farmland.add(key);
-    else if (prev === B.FARMLAND) this.farmland.delete(key);
-    if (prev === B.CHEST && id !== B.CHEST) this.storages.delete(key);
-    if (id === B.CROP1 || id === B.CROP2) {
-      if (!this.cropGrowth.has(key)) this.cropGrowth.set(key, 0);
-    } else {
-      this.cropGrowth.delete(key);
-    }
     if (id === B.BANNER) this.bannerEntity.pos.set(x + 0.5, y, z + 0.5);
+    this.farming.onWorldChange(key, id, prev);
+    this.storage.onWorldChange(key, id, prev);
   }
 
   autosave() {
@@ -289,85 +289,48 @@ class Game {
     this.ui.toast("⚠️ 魔物の大群が 拠点にせまっている！");
   }
 
-  // --- combat helpers ---------------------------------------------------------------
+  // --- system facade (ctx) -----------------------------------------------------------
+  // モンスターAI・住民AI・save.js・テストは game を ctx として受け取り、この
+  // ファサード経由で各システムに触れる（実装は src/systems/ 参照）。
 
   hurtMonster(m, dmg, fromPos) {
-    if (m.dead) return;
-    if (!m.takeDamage(dmg, fromPos, m.def.boss ? 1.2 : 6)) return;
-    m.onHit();
-    SFX.hitMonster();
-    if (m.hp <= 0) {
-      m.dead = true;
-      m.deathT = 0;
-      SFX.kill();
-      for (const [item, min, max] of m.def.drops) {
-        const n = min + Math.floor(Math.random() * (max - min + 1));
-        for (let i = 0; i < n; i += 1) {
-          this.spawnDrop(item, 1, m.pos.x, m.pos.y + 0.4, m.pos.z);
-        }
-      }
-    }
+    this.combat.hurtMonster(m, dmg, fromPos);
   }
 
   attackEntity(e, dmg, fromPos) {
-    if (e.isBanner) {
-      this.defense.damageBanner(dmg);
-      return;
-    }
-    if (e === this.player) {
-      const actual = Math.max(1, dmg - this.player.defense());
-      if (this.player.takeDamage(actual, fromPos)) {
-        SFX.hurt();
-        if (this.player.hp <= 0) this.playerDown();
-      }
-      return;
-    }
-    // Villager.
-    if (e.takeDamage(dmg, fromPos)) {
-      if (e.hp <= 0) {
-        e.setDown(true);
-        this.ui.toast(`💫 ${e.def.name}が たおれた！`);
-      }
-    }
+    this.combat.attackEntity(e, dmg, fromPos);
   }
 
   healAlliesNear(pos, radius, amount) {
-    for (const e of [this.player, ...this.villagers]) {
-      if (e.down || e.dead) continue;
-      if (e.pos.distanceTo(pos) < radius && e.hp < e.maxHp) {
-        e.hp = Math.min(e.maxHp, e.hp + amount);
-      }
-    }
-  }
-
-  async playerDown() {
-    if (this.playerDowned) return;
-    this.playerDowned = true;
-    this.ui.toast("💀 目の前が 真っ暗になった……");
-    await this.ui.fade(true, 800);
-    const b = this.bannerEntity.pos;
-    if (b.lengthSq() > 0) this.player.pos.set(b.x, this.world.terrainSurfaceY(b.x, b.z) + 0.1, b.z + 1);
-    else this.player.pos.set(PLACES.spawn.x + 0.5, this.world.terrainSurfaceY(PLACES.spawn.x, PLACES.spawn.z) + 0.1, PLACES.spawn.z + 0.5);
-    this.player.hp = this.player.maxHp;
-    this.player.vel.set(0, 0, 0);
-    await this.ui.fade(false, 800);
-    this.playerDowned = false;
+    this.combat.healAlliesNear(pos, radius, amount);
   }
 
   damageBlock(x, y, z, amount) {
-    const key = cellKey(x, y, z);
-    const id = this.world.get(x, y, z);
-    const def = BLOCK_DEFS[id];
-    if (!def?.raidTarget) return;
-    const total = (this.world.blockDamage.get(key) ?? 0) + amount;
-    if (total >= def.hp) {
-      this.world.blockDamage.delete(key);
-      this.world.set(x, y, z, B.AIR);
-      SFX.breakBlock();
-      this.throttledToast("break", `💥 ${def.name}が こわされた！`);
-    } else {
-      this.world.blockDamage.set(key, total);
-    }
+    this.combat.damageBlock(x, y, z, amount);
+  }
+
+  pickFarmCell() {
+    return this.farming.pickFarmCell();
+  }
+
+  boostCropsNear(pos, radius, dt) {
+    this.farming.boostCropsNear(pos, radius, dt);
+  }
+
+  harvestCrop(cx, cy, cz) {
+    this.farming.harvestCrop(cx, cy, cz);
+  }
+
+  get farmland() {
+    return this.farming.farmland;
+  }
+
+  get cropGrowth() {
+    return this.farming.cropGrowth;
+  }
+
+  get storages() {
+    return this.storage.storages;
   }
 
   throttledToast(kind, text) {
@@ -381,41 +344,6 @@ class Game {
     const drop = new ItemDrop(item, count, x, y, z);
     this.drops.push(drop);
     this.scene.add(drop.sprite);
-  }
-
-  // --- farm helpers ------------------------------------------------------------------
-
-  pickFarmCell() {
-    const keys = [...this.cropGrowth.keys()];
-    const pool = keys.length ? keys : [...this.farmland];
-    if (!pool.length) return null;
-    const [x, y, z] = pool[Math.floor(Math.random() * pool.length)].split(",").map(Number);
-    return { x, y: y + 1, z };
-  }
-
-  boostCropsNear(pos, radius, dt) {
-    for (const [key, t] of this.cropGrowth) {
-      const [x, y, z] = key.split(",").map(Number);
-      if (Math.hypot(x + 0.5 - pos.x, z + 0.5 - pos.z) < radius) {
-        this.cropGrowth.set(key, t + dt * (1 / 70) * 3);
-      }
-    }
-  }
-
-  updateCrops(dt) {
-    for (const [key, t] of this.cropGrowth) {
-      const nt = t + dt * (1 / 70);
-      if (nt >= 1) {
-        const [x, y, z] = key.split(",").map(Number);
-        const id = this.world.get(x, y, z);
-        if (id === B.CROP1) this.world.set(x, y, z, B.CROP2);
-        else if (id === B.CROP2) {
-          this.world.set(x, y, z, B.CROP3);
-        }
-      } else {
-        this.cropGrowth.set(key, nt);
-      }
-    }
   }
 
   // --- aiming / primary action ---------------------------------------------------------
@@ -643,7 +571,7 @@ class Game {
     this.world.set(x, y, z, B.AIR);
     SFX.breakBlock();
     const cx = x + 0.5, cy = y + 0.4, cz = z + 0.5;
-    if (storage) this.dropInventory(storage, cx, cy, cz);
+    if (storage) this.storage.dropInventory(storage, cx, cy, cz);
     if (id === B.CROP3) {
       this.harvestCrop(cx, cy, cz);
       return;
@@ -660,74 +588,6 @@ class Game {
     }
   }
 
-  harvestCrop(cx, cy, cz) {
-    this.spawnDrop("rice", 1, cx, cy, cz);
-    this.spawnDrop("rice", 1, cx, cy, cz);
-    if (Math.random() < 0.7) this.spawnDrop("seed", 1, cx, cy, cz);
-    this.quests.counters.harvested += 1;
-    SFX.pickup();
-  }
-
-  storageAt(x, y, z) {
-    const key = cellKey(x, y, z);
-    let storage = this.storages.get(key);
-    if (!storage) {
-      storage = new Inventory(16);
-      this.storages.set(key, storage);
-    }
-    return storage;
-  }
-
-  openStorage(x, y, z) {
-    const storage = this.storageAt(x, y, z);
-    this.ui.openStorage({ inventory: this.inventory, storage, title: "収納箱" });
-  }
-
-  moveStack(from, fromIndex, to) {
-    const slot = from.slots[fromIndex];
-    if (!slot) return false;
-    if (!to.canAdd(slot.id, slot.count)) {
-      this.throttledToast("storage-full", "移動先がいっぱいです");
-      return false;
-    }
-    if (!to.add(slot.id, slot.count)) return false;
-    from.slots[fromIndex] = null;
-    from.emit();
-    return true;
-  }
-
-  storeItem(index) {
-    const storage = this.ui.storageCtx?.storage;
-    if (!storage) return false;
-    return this.moveStack(this.inventory, index, storage);
-  }
-
-  takeStoredItem(index) {
-    const storage = this.ui.storageCtx?.storage;
-    if (!storage) return false;
-    return this.moveStack(storage, index, this.inventory);
-  }
-
-  dropInventory(inventory, x, y, z) {
-    for (const slot of inventory.slots) {
-      if (slot) this.spawnDrop(slot.id, slot.count, x, y, z);
-    }
-  }
-
-  serializeStorages() {
-    return [...this.storages.entries()].map(([key, inventory]) => ({ key, inventory: inventory.serialize() }));
-  }
-
-  loadStorages(storages) {
-    this.storages.clear();
-    for (const entry of storages) {
-      const [x, y, z] = entry.key.split(",").map(Number);
-      if (this.world.get(x, y, z) !== B.CHEST) continue;
-      const inventory = new Inventory(16);
-      inventory.load(entry.inventory);
-      this.storages.set(entry.key, inventory);
-    }
-  }
   // --- interact ---------------------------------------------------------------------
 
   interact() {
@@ -759,7 +619,7 @@ class Game {
         this.trySleep();
         break;
       case "storage":
-        this.openStorage(x, y, z);
+        this.storage.open(cellKey(x, y, z));
         break;
       case "harvest":
         this.world.set(x, y, z, B.AIR);
@@ -777,25 +637,7 @@ class Game {
   }
 
   smallTalk(v) {
-    const lines = {
-      pino: [
-        "「おれ、いつか自分の家を建てるんだ。もちろん自分の手でな！」",
-        "「ハンマーの音って、なんかいいよな。生きてるって感じがする」",
-      ],
-      mina: [
-        "「お米、育ててるとね、雨の音まで好きになるんだよ」",
-        "「おにぎりはね、心の形なんだって。おばあちゃんが言ってた」",
-      ],
-      gonta: [
-        "「北の山には銅の鉱石が眠ってる。石のハンマーを忘れるなよ」",
-        "「夜はこうもりが増える。たいまつがあると心強いぜ」",
-      ],
-      jinbei: [
-        "「ダーマ神殿……わしも若いころ、転職の儀を受けたもんじゃ」",
-        "「町がにぎやかになると、老いぼれの骨まで温まるわい」",
-      ],
-    };
-    const pool = lines[v.id] ?? ["「……」"];
+    const pool = SMALL_TALK[v.id] ?? SMALL_TALK_FALLBACK;
     const text = pool[Math.floor(Math.random() * pool.length)];
     this.quests.busy = true;
     this.ui.dialogue.play([{ speaker: v.def.name, text }], () => {
@@ -963,7 +805,7 @@ class Game {
 
       this.updateAim();
       this.daynight.update(dt);
-      this.updateCrops(dt);
+      this.farming.update(dt);
 
       // Monsters.
       const mctx = {
