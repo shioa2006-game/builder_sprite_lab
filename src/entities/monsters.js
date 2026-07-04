@@ -63,14 +63,25 @@ export class Monster extends Entity {
     this.shadow.rotation.x = -Math.PI / 2;
     this.root.add(this.shadow);
 
-    // Tiny HP bar (hidden until damaged).
+    // Tiny HP bar (hidden until damaged). Plane meshes keep the red fill and
+    // black background in one camera-facing local coordinate system.
     this.hpBar = new THREE.Group();
-    const bg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x201810, depthWrite: false }));
-    bg.scale.set(0.72 * def.scale, 0.09, 1);
-    const fg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xe0503a, depthWrite: false }));
-    fg.center.set(0, 0.5);
-    fg.position.x = -0.34 * def.scale;
-    fg.scale.set(0.68 * def.scale, 0.06, 1);
+    const bgW = 0.72 * def.scale;
+    const fgW = 0.68 * def.scale;
+    const bgGeom = new THREE.PlaneGeometry(bgW, 0.09);
+    bgGeom.translate(bgW / 2, 0, 0);
+    const fgGeom = new THREE.PlaneGeometry(fgW, 0.06);
+    fgGeom.translate(fgW / 2, 0, 0);
+    const bg = new THREE.Mesh(
+      bgGeom,
+      new THREE.MeshBasicMaterial({ color: 0x201810, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    const fg = new THREE.Mesh(
+      fgGeom,
+      new THREE.MeshBasicMaterial({ color: 0xe0503a, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    bg.position.x = -bgW / 2;
+    fg.position.set(-fgW / 2, 0, 0.002);
     this.hpBar.add(bg, fg);
     this.hpBarFg = fg;
     this.hpBar.position.y = def.scale * (def.flying ? 1.55 : 1.15);
@@ -177,7 +188,8 @@ export class Monster extends Entity {
     const gy = ctx.world.groundYBelow(this.pos.x, this.pos.z, this.pos.y + 0.1);
     this.shadow.position.y = gy - this.pos.y + 0.02;
     this.hpBar.visible = this.hp < this.maxHp;
-    this.hpBarFg.scale.x = 0.68 * this.def.scale * Math.max(0, this.hp / this.maxHp);
+    this.hpBar.rotation.y = ctx.cameraYaw;
+    this.hpBarFg.scale.x = Math.max(0, this.hp / this.maxHp);
     this.sprite.group.visible = this.invuln <= 0.3 || Math.floor(this.invuln * 16) % 2 === 0;
   }
 
