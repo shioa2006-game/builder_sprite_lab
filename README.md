@@ -18,6 +18,16 @@ npm.cmd run dev
 Windows では `start-dev.bat` でも起動できます。`npm run build` で `dist/` に出力され、
 main ブランチへの push で GitHub Pages に自動デプロイされます（`.github/workflows/deploy.yml`）。
 
+## テスト
+
+```powershell
+npm.cmd run test:e2e
+```
+
+ヘッドレス Chrome で第1章ストーリー全体・設計図建築・セーブ/ロードの回帰テストを実行します
+（`tests/`。Chrome/Chromium は自動検出、見つからない場合は環境変数 `PW_CHROMIUM_PATH` で
+実行ファイルを指定）。PR には GitHub Actions（`.github/workflows/test.yml`）でも同じテストが走ります。
+
 ## 操作方法
 
 | 入力 | 動作 |
