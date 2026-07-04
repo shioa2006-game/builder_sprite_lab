@@ -131,7 +131,15 @@ function makeFaceBox(geometry, frontTexture, backColor) {
 function toonMat(color) {
   return new THREE.MeshToonMaterial({ color });
 }
-
+function makeBladeGeometry(points, depth) {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) shape.lineTo(points[i][0], points[i][1]);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  geometry.translate(0, 0, -depth / 2);
+  return geometry;
+}
 // Each tool gets its own procedural model built from primitives, toon-shaded with
 // black outlines so it matches the character art. Hammer heads keep their striking
 // axis on local Y (userData.hammerHead) for the 8-direction strike orientation.
@@ -202,17 +210,14 @@ const TOOL_BUILDERS = {
     addOutline(pommel, 1.12);
   },
   sword_stone(group) {
-    // Rough-hewn stone blade: chunky, layered, with a leather-wrapped grip.
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.045), toonMat(0xa8b0b5));
-    blade.position.x = -0.31;
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.045, 0.055), toonMat(0x8b9196));
-    ridge.position.x = -0.28;
-    const notch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.05), toonMat(0x70767b));
-    notch.position.set(-0.36, 0.045, 0);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.14, 4), toonMat(0xa8b0b5));
-    tip.rotation.z = Math.PI / 2;
-    tip.rotation.y = Math.PI / 4;
-    tip.position.x = -0.55;
+    // Single-piece stone blade silhouette so the tip stays attached in every direction.
+    const blade = new THREE.Mesh(makeBladeGeometry([
+      [-0.12, -0.055], [-0.47, -0.055], [-0.56, 0], [-0.47, 0.055], [-0.12, 0.055],
+    ], 0.045), toonMat(0xa8b0b5));
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.026, 0.052), toonMat(0x8b9196));
+    ridge.position.x = -0.31;
+    const chip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.026, 0.054), toonMat(0x70767b));
+    chip.position.set(-0.42, 0.032, 0);
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.2, 0.07), toonMat(0x6d4a26));
     guard.position.x = -0.12;
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.13, 8), toonMat(0x40301d));
@@ -224,26 +229,22 @@ const TOOL_BUILDERS = {
       band.position.x = x;
       group.add(band);
     }
-    group.add(blade, ridge, notch, tip, guard, grip);
-    addOutline(blade, 1.1);
-    addOutline(tip, 1.1);
+    group.add(blade, ridge, chip, guard, grip);
+    addOutline(blade, 1.04);
     addOutline(guard, 1.12);
   },
   sword_copper(group) {
-    // Broad copper blade with bright edges, winged gold guard and red-wrapped grip.
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.03), toonMat(0xc97b3f));
-    blade.position.x = -0.34;
-    for (const y of [-0.055, 0.055]) {
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.022, 0.034), toonMat(0xe8a86a));
-      edge.position.set(-0.34, y, 0);
+    // Broad copper blade with an integrated point, bright edges and red-wrapped grip.
+    const blade = new THREE.Mesh(makeBladeGeometry([
+      [-0.13, -0.06], [-0.52, -0.06], [-0.63, 0], [-0.52, 0.06], [-0.13, 0.06],
+    ], 0.035), toonMat(0xc97b3f));
+    for (const y of [-0.045, 0.045]) {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.018, 0.039), toonMat(0xe8a86a));
+      edge.position.set(-0.33, y, 0);
       group.add(edge);
     }
-    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.026, 0.034), toonMat(0x9c5a2c));
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.026, 0.04), toonMat(0x9c5a2c));
     fuller.position.x = -0.31;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.16, 4), toonMat(0xd08a4a));
-    tip.rotation.z = Math.PI / 2;
-    tip.rotation.y = Math.PI / 4;
-    tip.position.x = -0.61;
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.08), toonMat(0xd9b545));
     guard.position.x = -0.13;
     for (const y of [-0.12, 0.12]) {
@@ -262,9 +263,8 @@ const TOOL_BUILDERS = {
     }
     const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), toonMat(0xd9b545));
     pommel.position.x = 0.02;
-    group.add(blade, fuller, tip, guard, grip, pommel);
-    addOutline(blade, 1.08);
-    addOutline(tip, 1.1);
+    group.add(blade, fuller, guard, grip, pommel);
+    addOutline(blade, 1.04);
     addOutline(guard, 1.12);
     addOutline(pommel, 1.12);
   },
