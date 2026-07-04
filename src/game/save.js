@@ -1,5 +1,7 @@
 // localStorage save / load. Only diffs from the generated world are stored.
 
+import { WORLD } from "../world/world.js";
+
 const KEY = "shoku_wo_tsugumono_save_v1";
 
 export function hasSave() {
@@ -14,6 +16,9 @@ export function writeSave(game) {
   try {
     const data = {
       version: 1,
+      // 生成世代とサイズを記録しておく。将来 generate() を変えた時に
+      // 不一致を検出でき、サイズが分かれば flat index の座標変換移行も可能。
+      world: { version: WORLD.GEN_VERSION, seed: WORLD.SEED, size: [WORLD.W, WORLD.D, WORLD.H] },
       savedAt: Date.now(),
       stage: game.quests.serialize(),
       jobs: game.jobs.serialize(),

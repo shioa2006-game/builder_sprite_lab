@@ -7,6 +7,12 @@ export const WORLD = {
   H: 24, // y
   WATER_LEVEL: 3, // top water cell
   SEED: 20260702,
+  // ワールド生成の世代番号。セーブは「生成直後(pristine)との差分」を
+  // flat index [i, id] で保存するため、generate() の出力が変わる変更
+  // （アルゴリズム・シード・W/D/H）を入れたら必ずこれを上げること。
+  // 特にサイズ変更は index の並びが変わり、旧セーブの全編集が別セルへ
+  // 化ける。version 不一致時の扱いは main.js の loadGame() が行う。
+  GEN_VERSION: 1,
 };
 
 // Landmark positions the story references (kept in one place).
