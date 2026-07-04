@@ -34,6 +34,14 @@ export const JOBS = {
       return Math.min(1, (Math.min(8, c.planted) / 8) * 0.5 + (Math.min(8, c.harvested) / 8) * 0.5);
     },
   },
+  cook: {
+    name: "料理人の書",
+    lockedDesc: "白紙のページ……。かまどに火を入れ、料理をふるまえば 文字は戻るはず。",
+    revivedDesc: "イナホの手で よみがえった。湯気とまごころ、おいしいの書。",
+    progress(game) {
+      return Math.min(1, (game.quests.counters.cooked ?? 0) / 3);
+    },
+  },
 };
 
 export class JobManager {

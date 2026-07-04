@@ -3,8 +3,10 @@ import { mulberry32, clamp, lerp } from "../core/utils.js";
 
 export const WORLD = {
   W: 64, // x (west -> east)
-  D: 64, // z (north -> south)
+  D: 112, // z (north -> south): 0-63 = 第1章の北の島 / 64-111 = 第2章の南の田の村
   H: 24, // y
+  NORTH_D: 64, // 北の島の奥行き（初期リリースのマップ全体）
+  GATE_Z: 68, // 見えない壁: southOpen まで z がこれを超えられない（海峡の中央）
   WATER_LEVEL: 3, // top water cell
   SEED: 20260702,
   // ワールド生成の世代番号。セーブは「生成直後(pristine)との差分」を
@@ -12,7 +14,9 @@ export const WORLD = {
   // （アルゴリズム・シード・W/D/H）を入れたら必ずこれを上げること。
   // 特にサイズ変更は index の並びが変わり、旧セーブの全編集が別セルへ
   // 化ける。version 不一致時の扱いは main.js の loadGame() が行う。
-  GEN_VERSION: 1,
+  // v2: D 64→112（南に田の村を増設）。index=(z*W+x)*H+y は W/H 不変なら
+  // z<64 のセルで並びが変わらないため、v1 セーブは無変換で安全に読める。
+  GEN_VERSION: 2,
 };
 
 // Landmark positions the story references (kept in one place).
@@ -24,7 +28,22 @@ export const PLACES = {
   farm: { x: 36, z: 44 },
   shrine: { x: 28, z: 16 }, // on the mountain slope
   mountain: { x: 30, z: 12 },
+  // --- 第2章: 南の田の村 -----------------------------------------------------
+  bridge: { x: 30, z: 57 }, // 橋の設計図アンカー（min corner）。桁は y=4 固定
+  village: { x: 38, z: 84 }, // 村の中心（イナホの居場所）
+  waterway: { x: 24, z: 87 }, // 用水路の列（x24..38, y3）
+  paddy: { x: 25, z: 89 }, // 田んぼ設計図アンカー（8×4, y3 に FARMLAND）
+  kitchen: { x: 38, z: 80 }, // 台所・食堂の設計図アンカー
+  bossPool: { x: 31, z: 100 }, // 大きな泥だまり（泥田の主のねぐら）
 };
+
+// 毎朝わき直す魚のかげ（プロップ）。水面(y=WATER_LEVEL+1)に置く。
+export const FISH_SPOTS = [
+  { x: 42, z: 84 },
+  { x: 41, z: 86 },
+  { x: 28, z: 66 },
+  { x: 34, z: 68 },
+];
 
 export class VoxelWorld {
   constructor() {
@@ -181,9 +200,19 @@ export class VoxelWorld {
   // --- generation ---------------------------------------------------------------
 
   generate(seed = WORLD.SEED) {
-    const { W, D, H } = WORLD;
     this.data.fill(B.AIR);
-    const rand = mulberry32(seed);
+    // 北の島（z < NORTH_D）＝第1章の島。生成コードと乱数消費順を初期リリース
+    // から一切変えないこと。セーブは pristine との差分なので、ここが1ブロック
+    // でも変わると既存セーブの世界が壊れる（WORLD.GEN_VERSION の規約参照）。
+    // 南の村は独立した乱数列で生成し、北の列に影響を与えない。
+    this.generateNorthIsland(mulberry32(seed));
+    this.generateSouthVillage(mulberry32(seed + 101));
+    this.pristine = this.data.slice();
+  }
+
+  generateNorthIsland(rand) {
+    const { W, H } = WORLD;
+    const D = WORLD.NORTH_D;
 
     // Coarse value-noise grid, bilinearly sampled.
     const NG = 9;
@@ -280,8 +309,133 @@ export class VoxelWorld {
     this.plantTree(29, this.terrainSurfaceY(29, 51), 51, rand);
     this.plantTree(37, this.terrainSurfaceY(37, 52), 52, rand);
     this.plantTree(35, this.terrainSurfaceY(35, 49), 49, rand);
+  }
 
-    this.pristine = this.data.slice();
+  // 第2章「荒れた田の村」: 島の南（z 64..111）。低く平らな農村の島で、北の島
+  // とは海峡で隔てられ、橋（設計図）でのみ渡れる。壊れた用水路・ひび割れた
+  // 田・泥だまり・廃屋を pristine として生成し、復旧は設計図で行う。
+  generateSouthVillage(rand) {
+    const { W, H } = WORLD;
+    const D0 = WORLD.NORTH_D;
+    const D1 = WORLD.D;
+
+    const NG = 9;
+    const noise = [];
+    for (let i = 0; i < NG * NG; i += 1) noise.push(rand());
+    const sampleNoise = (fx, fz) => {
+      const gx = clamp((fx / W) * (NG - 1), 0, NG - 1.001);
+      const gz = clamp(((fz - D0) / (D1 - D0)) * (NG - 1), 0, NG - 1.001);
+      const x0 = Math.floor(gx), z0 = Math.floor(gz);
+      const tx = gx - x0, tz = gz - z0;
+      const n00 = noise[z0 * NG + x0], n10 = noise[z0 * NG + x0 + 1];
+      const n01 = noise[(z0 + 1) * NG + x0], n11 = noise[(z0 + 1) * NG + x0 + 1];
+      return lerp(lerp(n00, n10, tx), lerp(n01, n11, tx), tz);
+    };
+
+    // 低平な島の高さマップ。村・田の一帯（x20..46, z76..96）は h=4 に均す。
+    const cx = 32, cz = 90;
+    const heights = new Int16Array(W * (D1 - D0));
+    for (let z = D0; z < D1; z += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const dx = x - cx;
+        const dz = (z - cz) * 1.3;
+        const d = Math.hypot(dx, dz) / 26;
+        const edge = d + (sampleNoise(x * 2.1 + 13, z * 2.1) - 0.5) * 0.22;
+        const land = clamp((1 - edge) * 3.2, 0, 1);
+        let h = land <= 0 ? 1 : 3 + land * (1.1 + sampleNoise(x, z) * 1.7);
+        const insetX = Math.min(x - 20, 46 - x);
+        const insetZ = Math.min(z - 76, 96 - z);
+        const inset = Math.min(insetX, insetZ);
+        if (inset > -3 && land > 0.2) h = lerp(h, 4, clamp((inset + 3) / 4, 0, 1));
+        let hh = clamp(Math.round(h), 1, H - 8);
+        if (hh <= WORLD.WATER_LEVEL && land < 0.4) hh = 1;
+        heights[(z - D0) * W + x] = hh;
+      }
+    }
+
+    for (let z = D0; z < D1; z += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const h = heights[(z - D0) * W + x];
+        // 南は低平地(h=4)が村の中心なので、砂浜は水面下〜際(h<=3)だけにする
+        //（北の h<=4 だと村全体が砂地になってしまう）。
+        const beach = h <= WORLD.WATER_LEVEL;
+        for (let y = 0; y < h; y += 1) {
+          const isTop = y === h - 1;
+          let id;
+          if (beach) id = B.SAND;
+          else if (isTop) id = B.GRASS;
+          else id = y < h - 3 ? B.STONE : B.DIRT;
+          this.set(x, y, z, id, true);
+        }
+        for (let y = h; y <= WORLD.WATER_LEVEL; y += 1) {
+          this.set(x, y, z, B.WATER, true);
+        }
+      }
+    }
+
+    // ため池（用水路の水源。魚も釣れる）。
+    for (let z = 82; z <= 87; z += 1) {
+      for (let x = 40; x <= 45; x += 1) {
+        if (Math.hypot(x - 42.5, z - 84.5) > 2.6) continue;
+        this.set(x, 3, z, B.WATER, true);
+        this.set(x, 2, z, B.WATER, true);
+      }
+    }
+
+    // 壊れた用水路（x24..38, y3, z87）: 断片だけ残し、他は干からびた溝。
+    for (let x = 24; x <= 38; x += 1) {
+      const intact = x <= 26 || x === 33 || x === 34;
+      this.set(x, 3, 87, intact ? B.WATERWAY : B.DIRT, true);
+    }
+
+    // ひび割れた田んぼ跡（x25..32, z89..92）: 乾いた土と泥。
+    for (let z = 89; z <= 92; z += 1) {
+      for (let x = 25; x <= 32; x += 1) {
+        this.set(x, 3, z, rand() < 0.2 ? B.MUD : B.DIRT, true);
+      }
+    }
+
+    // 泥だまり（どろたぼうのねぐら）。bossPool は大きめ。
+    const pools = [
+      [28, 97, 2, 2],
+      [36, 95, 2, 2],
+      [PLACES.bossPool.x, PLACES.bossPool.z, 3, 2],
+    ];
+    for (const [px, pz, pw, pd] of pools) {
+      for (let z = pz; z < pz + pd; z += 1) {
+        for (let x = px; x < px + pw; x += 1) {
+          this.set(x, 3, z, B.MUD, true);
+        }
+      }
+    }
+
+    // 廃屋の残骸: 台所跡（設計図が重なる位置＝一部は障害物としてハンマー撤去を
+    // 誘導）と、村の外れの壊れた家。
+    for (const [x, z] of [[38, 80], [42, 80], [38, 83], [24, 80], [26, 80], [24, 82]]) {
+      this.set(x, 4, z, B.WALL, true);
+    }
+    this.set(40, 4, 83, B.LOG, true);
+    this.set(25, 4, 81, B.PLANK, true);
+
+    // まばらな木・わら草・きのこ（南はきのこの産地）。
+    for (let z = D0 + 8; z < D1 - 2; z += 1) {
+      for (let x = 2; x < W - 2; x += 1) {
+        const h = heights[(z - D0) * W + x];
+        if (this.get(x, h - 1, z) !== B.GRASS) continue;
+        const nearVillage = x >= 22 && x <= 46 && z >= 78 && z <= 94;
+        const r = rand();
+        if (!nearVillage && r < 0.016) this.plantTree(x, h, z, rand);
+        else if (r < 0.036) this.set(x, h, z, B.BUSH, true);
+        else if (r < 0.05) this.set(x, h, z, B.MUSHROOM, true);
+      }
+    }
+
+    // 魚のかげ（毎朝わき直し）。水面の上に置く。
+    for (const spot of FISH_SPOTS) {
+      if (this.get(spot.x, WORLD.WATER_LEVEL, spot.z) === B.WATER) {
+        this.set(spot.x, WORLD.WATER_LEVEL + 1, spot.z, B.FISH_SPOT, true);
+      }
+    }
   }
 
   plantTree(x, y, z, rand) {

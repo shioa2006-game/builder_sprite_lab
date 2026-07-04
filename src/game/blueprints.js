@@ -69,10 +69,61 @@ function shrineCells() {
   return cells;
 }
 
+// --- 第2章 -----------------------------------------------------------------------
+
+function bridgeCells() {
+  // 南の島へ渡る板の橋。幅2×長さ16、桁の高さは activate 時に y=4 固定で渡す。
+  const cells = [];
+  for (let z = 0; z < 16; z += 1) {
+    for (let x = 0; x < 2; x += 1) {
+      cells.push({ dx: x, dy: 0, dz: z, block: B.PLANK });
+    }
+  }
+  return cells;
+}
+
+function paddyCells() {
+  // 用水路の列（dz0: 生成時に残った断片はそのまま「完成済み」になる）と、
+  // その南の田んぼ 8×4。どちらも地面の天面(dy-1)に埋め込む。
+  const cells = [];
+  for (let x = 0; x < 15; x += 1) {
+    cells.push({ dx: x, dy: -1, dz: 0, block: B.WATERWAY });
+  }
+  for (let z = 2; z <= 5; z += 1) {
+    for (let x = 1; x <= 8; x += 1) {
+      cells.push({ dx: x, dy: -1, dz: z, block: B.FARMLAND });
+    }
+  }
+  return cells;
+}
+
+function kitchenCells() {
+  // 村の食堂: 板の間・かまど・ちゃぶ台・灯り・北側の壁。生成済みの廃屋の壁の
+  // 一部はそのまま「完成済み」になり、要求と違う残骸は赤ゴースト＝ハンマーで
+  // 撤去する流れを自然に教える。
+  const cells = [];
+  for (let z = 0; z < 4; z += 1) {
+    for (let x = 0; x < 5; x += 1) {
+      cells.push({ dx: x, dy: -1, dz: z, block: B.PLANK }); // 板の間
+    }
+  }
+  for (let x = 0; x < 5; x += 1) cells.push({ dx: x, dy: 0, dz: 0, block: B.WALL });
+  cells.push({ dx: 0, dy: 1, dz: 0, block: B.WALL });
+  cells.push({ dx: 4, dy: 1, dz: 0, block: B.WALL });
+  cells.push({ dx: 2, dy: 0, dz: 1, block: B.KAMADO });
+  cells.push({ dx: 2, dy: 0, dz: 2, block: B.TABLE });
+  cells.push({ dx: 0, dy: 0, dz: 2, block: B.TORCH });
+  cells.push({ dx: 4, dy: 0, dz: 2, block: B.TORCH });
+  return cells;
+}
+
 export const BLUEPRINTS = {
   hut: { name: "ちいさな小屋", build: hutCells },
   farm: { name: "はじまりの畑", build: farmCells },
   shrine: { name: "職業の社", build: shrineCells },
+  bridge: { name: "南へ渡る橋", build: bridgeCells },
+  paddy: { name: "田んぼと用水路", build: paddyCells },
+  kitchen: { name: "村の食堂とかまど", build: kitchenCells },
 };
 
 const GHOST_COLORS = {
@@ -88,6 +139,9 @@ const GHOST_COLORS = {
   [B.ALTAR]: 0x9fd8ff,
   [B.TORII]: 0xc23b2a,
   [B.TORCH]: 0xffb347,
+  [B.WATERWAY]: 0x4a8cdd,
+  [B.KAMADO]: 0x8b9196,
+  [B.TABLE]: 0xc99c5f,
 };
 
 export class BlueprintManager {

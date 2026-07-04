@@ -103,6 +103,22 @@ body {
   border-radius: 14px;
 }
 
+.buff-tag {
+  position: absolute;
+  top: 50px;
+  right: 16px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 10px;
+  color: #ffe08a;
+  background: rgba(10, 16, 38, 0.75);
+  border-radius: 12px;
+}
+
+.buff-tag.hidden {
+  display: none;
+}
+
 .base-chip {
   position: absolute;
   top: 48px;

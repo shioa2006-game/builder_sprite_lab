@@ -30,6 +30,7 @@ export class UI {
     this.hearts = el("div", "hearts", this.hud);
     this.objective = el("div", "objective", this.hud);
     this.clock = el("div", "clock", this.hud);
+    this.buffTag = el("div", "buff-tag hidden", this.hud);
     this.baseChip = el("div", "base-chip", this.hud);
     this.raidBar = el("div", "raid-bar hidden", this.hud);
     this.raidBar.innerHTML = `<div class="raid-label">🚩 職業の旗</div><div class="bar"><div class="fill"></div></div>
@@ -153,16 +154,24 @@ export class UI {
     this.heldName.textContent = held ? ITEMS[held.id].name : "";
   }
 
-  setRaid(active, hp, max, bossHp, bossMax) {
+  setRaid(active, hp, max, bossHp, bossMax, label = "🚩 職業の旗", bossName = "👑 書喰いのスライム") {
     this.raidBar.classList.toggle("hidden", !active);
     if (!active) return;
+    this.raidBar.querySelector(".raid-label").textContent = label;
     this.raidBar.querySelector(".fill").style.width = `${(hp / max) * 100}%`;
     const bossLabel = this.raidBar.querySelector(".boss-label");
     const bossBar = this.raidBar.querySelector(".boss-bar");
     const showBoss = bossHp != null;
     bossLabel.classList.toggle("hidden", !showBoss);
+    bossLabel.textContent = bossName;
     bossBar.classList.toggle("hidden", !showBoss);
     if (showBoss) this.raidBar.querySelector(".boss-fill").style.width = `${(bossHp / bossMax) * 100}%`;
+  }
+
+  // 満腹バフなどの状態表示（null で非表示）。
+  setBuff(text) {
+    this.buffTag.classList.toggle("hidden", !text);
+    if (text) this.buffTag.textContent = text;
   }
 
   setUnderwater(active) {
@@ -215,7 +224,7 @@ export class UI {
   }
 
   renderMenu() {
-    const { inventory, nearBench, stageIdx, stageIndexOf } = this.menuCtx;
+    const { inventory, nearBench, nearKamado, stageIdx, stageIndexOf } = this.menuCtx;
     this.invGrid.innerHTML = "";
     inventory.slots.forEach((s, i) => {
       const cell = el("div", `inv-cell${i < 8 ? " hotbar-cell" : ""}${this.swapFrom === i ? " swap" : ""}`, this.invGrid);
@@ -238,11 +247,16 @@ export class UI {
       });
     });
 
-    this.craftStation.textContent = nearBench ? "🛠️ クラフト（作業台）" : "🖐️ クラフト（手作業）※作業台の近くでレシピが増える";
+    this.craftStation.textContent = nearKamado
+      ? "🍳 かまど料理（かまどの近く）"
+      : nearBench
+        ? "🛠️ クラフト（作業台）"
+        : "🖐️ クラフト（手作業）※作業台の近くでレシピが増える";
     this.craftList.innerHTML = "";
     for (const recipe of RECIPES) {
       if (stageIndexOf(recipe.unlock) > stageIdx) continue;
       if (recipe.station === "bench" && !nearBench) continue;
+      if (recipe.station === "kamado" && !nearKamado) continue;
       const hasMaterials = inventory.canCraftMaterials(recipe);
       const can = inventory.canCraft(recipe);
       const row = el("div", `craft-row${can ? "" : " disabled"}`, this.craftList);

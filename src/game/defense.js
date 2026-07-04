@@ -3,20 +3,25 @@ import { B } from "../world/blocks.js";
 import { MONSTER_TYPES } from "../entities/monsters.js";
 import { SFX } from "./sfx.js";
 
-// Base-defense raid event: waves of monsters converge on the banner.
+// Base-defense raid event: waves of monsters converge on a defense target.
+// 第1章＝職業の旗（bannerEntity）、第2章＝田んぼ、のように start(config) で
+// 波構成・湧き口・守る対象を差し替えられる。省略時は第1章の構成。
 
-const WAVES = [
-  { label: "第1波", spawns: [["slime", 5]] },
-  { label: "第2波", spawns: [["slime", 3], ["bat", 4]] },
-  { label: "最終波", spawns: [["boss", 1], ["slime", 2], ["bat", 2]] },
-];
-
-// Spawn gates around the plateau (resolved to ground height at spawn time).
-const GATES = [
-  { x: 32, z: 26 },
-  { x: 16, z: 44 },
-  { x: 46, z: 48 },
-];
+const CH1_CONFIG = {
+  label: "🚩 職業の旗",
+  waves: [
+    { label: "第1波", spawns: [["slime", 5]] },
+    { label: "第2波", spawns: [["slime", 3], ["bat", 4]] },
+    { label: "最終波", spawns: [["boss", 1], ["slime", 2], ["bat", 2]] },
+  ],
+  // Spawn gates around the plateau (resolved to ground height at spawn time).
+  gates: [
+    { x: 32, z: 26 },
+    { x: 16, z: 44 },
+    { x: 46, z: 48 },
+  ],
+  target: null, // null = main の bannerEntity（職業の旗）を守る
+};
 
 const SPAWN_SEARCH_RADIUS = 6;
 const SPAWN_SEARCH_STEP = 0.5;
@@ -149,9 +154,19 @@ export class DefenseEvent {
     this.interWave = 0;
     this.onEnd = null;
     this.boss = null;
+    this.cfg = CH1_CONFIG;
+    // 守る対象（isBanner 付きの仮想エンティティ）。第1章は null のままで、
+    // main が bannerEntity を使う。田んぼ防衛では田の中心に置く。
+    this.targetEntity = null;
   }
 
-  start() {
+  start(config = null) {
+    this.cfg = config ?? CH1_CONFIG;
+    // pos は {x,y,z} のプレーンオブジェクトで足りる（distanceTo の引数側と
+    // 座標参照にしか使われない）。
+    this.targetEntity = this.cfg.target
+      ? { pos: { x: this.cfg.target.x, y: this.cfg.target.y, z: this.cfg.target.z }, halfW: this.cfg.target.halfW, dead: false, isBanner: true }
+      : null;
     this.active = true;
     this.wave = 0;
     this.bannerHp = this.bannerMaxHp;
@@ -161,18 +176,18 @@ export class DefenseEvent {
   }
 
   spawnWave(index) {
-    const def = WAVES[index];
+    const def = this.cfg.waves[index];
     let gateIndex = 0;
     for (const [type, count] of def.spawns) {
       for (let i = 0; i < count; i += 1) {
-        const gate = GATES[gateIndex % GATES.length];
+        const gate = this.cfg.gates[gateIndex % this.cfg.gates.length];
         gateIndex += 1;
         const x = gate.x + (Math.random() - 0.5) * 4;
         const z = gate.z + (Math.random() - 0.5) * 4;
         const spawn = findRaidSpawn(this.world, type, x, z);
         if (spawn.clearBossSpawn) clearBossSpawnVolume(this.world, type, spawn.x, spawn.y, spawn.z);
         const m = this.monsters.spawn(type, spawn.x, spawn.y, spawn.z, { raid: true });
-        if (type === "boss") this.boss = m;
+        if (MONSTER_TYPES[type].boss) this.boss = m;
       }
     }
     return def.label;
@@ -198,17 +213,18 @@ export class DefenseEvent {
     }
     if (this.monsters.count(true) === 0) {
       this.wave += 1;
-      if (this.wave >= WAVES.length) {
+      if (this.wave >= this.cfg.waves.length) {
         this.finish(true);
       } else {
         this.interWave = 4;
-        ui.toast(`🛡️ ${WAVES[this.wave].label}が せまっている……！`);
+        ui.toast(`🛡️ ${this.cfg.waves[this.wave].label}が せまっている……！`);
       }
     }
   }
 
   finish(win) {
     this.active = false;
+    this.targetEntity = null;
     // Clear any leftover raiders.
     for (const m of [...this.monsters.monsters]) {
       if (m.raid) this.monsters.remove(m);

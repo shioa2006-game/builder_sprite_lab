@@ -24,6 +24,7 @@ npm run test:e2e   # build + 全テスト（Chrome/Chromium を自動検出。�
 - `tests/e2e/saveload.test.mjs` … セーブ/ロード（設計図baseY・旧形式互換）
 - `tests/e2e/jobs.test.mjs` … 職業の書（進捗/復活/セーブ保持/旧セーブ互換）
 - `tests/e2e/worldversion.test.mjs` … ワールド生成バージョンの記録と不一致時の警告
+- `tests/e2e/chapter2.test.mjs` … 第2章の通し回帰（橋・見えない壁・料理・田んぼ防衛）
 - 新しい機能・不具合修正には、対応するテストをここに追加する
 - 注意: ヘッドレスはソフトウェアレンダリングでゲーム内時間が実時間より遅く進む。
   テストでは固定 sleep でなく**ポーリング**で状態変化を待つこと

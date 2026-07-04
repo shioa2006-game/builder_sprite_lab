@@ -195,6 +195,62 @@ const BUILDERS = {
     }
     return g;
   },
+  [B.KAMADO]() {
+    const g = new THREE.Group();
+    // 石積みの竈: 胴体 + 焚き口 + 羽釜 + ゆらめく炎。
+    g.add(box(0.9, 0.55, 0.8, MAT.stone, 0, 0.275, 0));
+    g.add(box(0.96, 0.1, 0.86, MAT.stone, 0, 0.6, 0));
+    g.add(box(0.34, 0.26, 0.06, MAT.woodDark, 0, 0.16, -0.39)); // 焚き口
+    const flame = cone(0.1, 0.18, MAT.flame, 0, 0.2, -0.34);
+    flame.name = "flame";
+    g.add(flame);
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), MAT.steel);
+    pot.scale.y = 0.62;
+    pot.position.y = 0.74;
+    g.add(pot);
+    g.add(cylinder(0.34, 0.34, 0.05, MAT.woodDark, 0, 0.9, 0, 12)); // 木ぶた
+    g.add(cylinder(0.05, 0.05, 0.1, MAT.woodDark, 0, 0.97, 0));
+    g.userData.torch = true; // 竈の火も夜の明かりとして扱う
+    return g;
+  },
+  [B.TABLE]() {
+    const g = new THREE.Group();
+    // ちゃぶ台と湯のみ。食事シーンの集合場所。
+    g.add(cylinder(0.46, 0.46, 0.07, MAT.plank, 0, 0.32, 0, 14));
+    for (const [dx, dz] of [[-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]]) {
+      g.add(box(0.08, 0.3, 0.08, MAT.woodDark, dx, 0.15, dz));
+    }
+    g.add(cylinder(0.05, 0.04, 0.07, MAT.white, 0.15, 0.39, 0.1, 8));
+    g.add(cylinder(0.05, 0.04, 0.07, MAT.white, -0.18, 0.39, -0.08, 8));
+    return g;
+  },
+  [B.MUSHROOM]() {
+    const g = new THREE.Group();
+    for (const [dx, dz, s] of [[-0.16, -0.08, 1], [0.18, 0.12, 0.7], [0.02, 0.2, 0.55]]) {
+      g.add(cylinder(0.05 * s, 0.07 * s, 0.22 * s, MAT.white, dx, 0.11 * s, dz, 8));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.red);
+      cap.position.set(dx, 0.2 * s, dz);
+      g.add(cap);
+    }
+    return g;
+  },
+  [B.FISH_SPOT]() {
+    const g = new THREE.Group();
+    // 水面の波紋と背びれ。sway で揺らす。
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.55 });
+    for (const r of [0.18, 0.32]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.04, 20), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      g.add(ring);
+    }
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 4), MAT.steel);
+    fin.position.y = 0.12;
+    fin.rotation.z = 0.35;
+    g.add(fin);
+    g.userData.sway = true;
+    return g;
+  },
 };
 
 const MAX_TORCH_LIGHTS = 8;
