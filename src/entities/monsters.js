@@ -68,6 +68,8 @@ export class Monster extends Entity {
     const bg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x201810, depthWrite: false }));
     bg.scale.set(0.72 * def.scale, 0.09, 1);
     const fg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xe0503a, depthWrite: false }));
+    fg.center.set(0, 0.5);
+    fg.position.x = -0.34 * def.scale;
     fg.scale.set(0.68 * def.scale, 0.06, 1);
     this.hpBar.add(bg, fg);
     this.hpBarFg = fg;
