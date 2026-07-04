@@ -149,11 +149,7 @@ class Game {
     this.clock = new THREE.Clock();
 
     // Title screen over the live scene.
-    this.ui.showTitle({
-      hasSave: hasSave(),
-      onNew: () => this.startNewGame(),
-      onContinue: () => this.loadGame(),
-    });
+    this.showTitleScreen();
 
     this.renderer.setAnimationLoop(() => this.frame(Math.min(0.05, this.clock.getDelta())));
 
@@ -163,6 +159,14 @@ class Game {
   }
 
   // --- lifecycle -------------------------------------------------------------------
+
+  showTitleScreen() {
+    this.ui.showTitle({
+      hasSave: hasSave(),
+      onNew: () => this.startNewGame(),
+      onContinue: () => this.loadGame(),
+    });
+  }
 
   startNewGame() {
     this.inventory.add("hammer_wood", 1);
@@ -176,6 +180,25 @@ class Game {
   loadGame() {
     const data = readSave();
     if (!data) return this.startNewGame();
+    // ワールド生成の世代チェック。セーブは生成直後の地形との差分（flat index）
+    // なので、生成が変わった後に黙って読むと地形と建物がずれる。不一致は
+    // プレイヤーに明示して選んでもらう（セーブ自体は消さない）。
+    const savedWorld = data.world ?? { version: 1 };
+    if (savedWorld.version !== WORLD.GEN_VERSION) {
+      this.ui.dialogue.choice(
+        "⚠️ アップデートで島の生成が変わりました。このセーブを読み込むと、地形と建物の位置がずれる可能性があります。",
+        ["それでも読み込む", "やめる（タイトルへ）"],
+        (i) => {
+          if (i === 0) this.applyLoad(data);
+          else this.showTitleScreen();
+        },
+      );
+      return;
+    }
+    this.applyLoad(data);
+  }
+
+  applyLoad(data) {
     this.world.applyEdits(data.edits ?? []);
     this.chunks.buildAll();
     this.props.rebuildAll();
