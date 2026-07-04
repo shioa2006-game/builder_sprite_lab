@@ -228,12 +228,6 @@ export class Villager extends Entity {
     if (this.hitWall && this.onGround) this.vel.y = 7.2;
 
     this.rootSync(ctx);
-    // Work bobbing while watering.
-    if (this.workTimer > 0) {
-      this.rig.inner.rotation.x = Math.sin(ctx.time * 8) * 0.12;
-    } else {
-      this.rig.inner.rotation.x = 0;
-    }
   }
 
   rootSync(ctx) {
