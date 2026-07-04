@@ -7,6 +7,7 @@ import { ChunkRenderer } from "./world/mesher.js";
 import { PropRenderer } from "./world/props.js";
 import { ITEMS, Inventory, itemForBlock } from "./game/items.js";
 import { QuestManager, stageIndex } from "./game/quests.js";
+import { JobManager } from "./game/jobs.js";
 import { DayNight } from "./game/daynight.js";
 import { BlueprintManager } from "./game/blueprints.js";
 import { DefenseEvent } from "./game/defense.js";
@@ -110,6 +111,7 @@ class Game {
 
     // --- quests / UI hooks --------------------------------------------------------------
     this.quests = new QuestManager(this);
+    this.jobs = new JobManager(this);
     this.inventory.onChange(() => {
       this.ui.setHotbar(this.inventory);
       this.player.updateEquipmentBonuses(this.inventory);
@@ -174,6 +176,7 @@ class Game {
     this.inventory.load(data.inventory);
     this.loadStorages(data.storages ?? []);
     this.quests.load(data.stage);
+    this.jobs.load(data.jobs, this.quests.stage);
     this.daynight.hour = data.time?.hour ?? 8;
     this.daynight.day = data.time?.day ?? 1;
     this.setBaseLevel(data.baseLevel ?? 0);
@@ -843,26 +846,7 @@ class Game {
   }
 
   jobBookData() {
-    const bp = this.blueprints.completed;
-    const built = [this.workbenches.size > 0, bp.has("hut"), bp.has("farm"), bp.has("shrine")].filter(Boolean).length;
-    const c = this.quests.counters;
-    const farmerRevived = stageIndex(this.quests.stage) >= stageIndex("PREPARE");
-    return [
-      {
-        name: "ビルダーの書",
-        desc: "すべての職業の根にある原初の書。建てることは、生きること。",
-        progress: built / 4,
-        revived: true,
-      },
-      {
-        name: "農民の書",
-        desc: farmerRevived
-          ? "ミナの手で よみがえった。土と水と、まごころの書。"
-          : "白紙のページ……。畑を作り、共に働けば 文字は戻るはず。",
-        progress: farmerRevived ? 1 : Math.min(1, (Math.min(8, c.planted) / 8) * 0.5 + (Math.min(8, c.harvested) / 8) * 0.5),
-        revived: farmerRevived,
-      },
-    ];
+    return this.jobs.bookData();
   }
 
   // --- per-frame ---------------------------------------------------------------------
