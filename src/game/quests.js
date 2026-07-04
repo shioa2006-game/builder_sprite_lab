@@ -276,8 +276,9 @@ export class QuestManager {
 
   reviveFarmerBook() {
     this.busy = true;
-    SFX.book();
-    this.game.ui.showBookRevival("農民の書", () => {
+    // 復活演出と状態管理は JobManager が担い、続きの物語（ゴンタ加入・会話・
+    // ステージ遷移）はこのコールバックで行う。
+    this.game.jobs.revive("farmer", () => {
       SFX.levelup();
       this.game.setBaseLevel(2);
       const gonta = this.game.spawnVillager("gonta", PLACES.base.x + 3, PLACES.base.z - 3);
