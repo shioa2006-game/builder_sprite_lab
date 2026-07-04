@@ -99,6 +99,15 @@ const BUILDERS = {
     g.add(cylinder(0.04, 0.04, 0.3, MAT.wood, 0.15, 0.72, -0.12).rotateZ(Math.PI / 2.4));
     return g;
   },
+  [B.CHEST]() {
+    const g = new THREE.Group();
+    g.add(box(0.88, 0.52, 0.72, MAT.wood, 0, 0.26, 0));
+    g.add(box(0.94, 0.14, 0.78, MAT.plank, 0, 0.59, 0));
+    g.add(box(0.08, 0.68, 0.8, MAT.woodDark, -0.32, 0.34, 0));
+    g.add(box(0.08, 0.68, 0.8, MAT.woodDark, 0.32, 0.34, 0));
+    g.add(box(0.18, 0.16, 0.08, MAT.gold, 0, 0.44, -0.4));
+    return g;
+  },
   [B.BED]() {
     const g = new THREE.Group();
     g.add(box(0.92, 0.18, 0.6, MAT.straw, 0, 0.14, 0));
