@@ -340,7 +340,10 @@ export class UI {
       const ok = onSave();
       this.toast(ok ? "💾 セーブしました" : "⚠️ セーブに失敗しました");
     });
-    this.pause.querySelector(".btn-help2").addEventListener("click", () => this.showHelp());
+    this.pause.querySelector(".btn-help2").addEventListener("click", () => {
+      this.hidePause();
+      this.showHelp();
+    });
     this.pause.querySelector(".btn-resume").addEventListener("click", () => {
       this.pause.classList.add("hidden");
       onResume?.();
