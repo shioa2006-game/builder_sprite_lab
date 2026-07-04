@@ -32,6 +32,7 @@ export const B = {
   SCARECROW: 24,
   BANNER: 25,
   BUSH: 26,
+  CHEST: 27,
 };
 
 // tex: atlas tile ids for [top, side, bottom] (cube blocks only).
@@ -55,6 +56,7 @@ export const BLOCK_DEFS = {
   [B.TORCH]: { name: "たいまつ", solid: false, opaque: false, prop: true, hardness: 0.15, tier: 0, drops: "torch" },
   [B.DOOR]: { name: "木の扉", solid: "monsters", opaque: false, prop: true, hardness: 0.5, tier: 0, drops: "door", raidTarget: true, hp: 12 },
   [B.WORKBENCH]: { name: "作業台", solid: true, opaque: false, prop: true, hardness: 0.6, tier: 0, drops: "workbench", interact: "craft" },
+  [B.CHEST]: { name: "収納箱", solid: true, opaque: false, prop: true, hardness: 0.5, tier: 0, drops: "chest", interact: "storage" },
   [B.BED]: { name: "わらのベッド", solid: false, opaque: false, prop: true, hardness: 0.4, tier: 0, drops: "bed", interact: "sleep" },
   [B.CROP1]: { name: "稲のなえ", solid: false, opaque: false, prop: true, hardness: 0.1, tier: 0, drops: "seed" },
   [B.CROP2]: { name: "育つ稲", solid: false, opaque: false, prop: true, hardness: 0.1, tier: 0, drops: "seed" },

@@ -517,6 +517,20 @@ button:disabled {
   padding: 5px 12px;
 }
 
+
+.storage-columns {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.storage-panel {
+  min-width: min(760px, 92vw);
+}
+
+.storage-side {
+  min-width: 360px;
+}
 /* --- job book / revival ------------------------------------------------------------------ */
 .book-panel {
   padding: 24px 30px;

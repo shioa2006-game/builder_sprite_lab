@@ -75,6 +75,9 @@ export class UI {
     this.menuOpen = false;
     this.swapFrom = null;
 
+    this.storage = el("div", "overlay storage hidden", root);
+    this.storageCtx = null;
+
     // Book revival cutscene --------------------------------------------------------
     this.bookOverlay = el("div", "overlay book hidden", root);
 
@@ -94,6 +97,7 @@ export class UI {
   get modalOpen() {
     return (
       this.menuOpen ||
+      this.storageOpen ||
       this.dialogue.open ||
       !this.title.classList.contains("hidden") ||
       !this.ending.classList.contains("hidden") ||
@@ -239,12 +243,13 @@ export class UI {
     for (const recipe of RECIPES) {
       if (stageIndexOf(recipe.unlock) > stageIdx) continue;
       if (recipe.station === "bench" && !nearBench) continue;
+      const hasMaterials = inventory.canCraftMaterials(recipe);
       const can = inventory.canCraft(recipe);
       const row = el("div", `craft-row${can ? "" : " disabled"}`, this.craftList);
       const costHtml = Object.entries(recipe.cost)
         .map(([id, n]) => `<span class="cost${inventory.count(id) >= n ? "" : " lack"}">${ITEMS[id].name}×${n}</span>`)
         .join(" ");
-      row.innerHTML = `<img src="${itemIcon(recipe.out)}"><div class="craft-info"><b>${ITEMS[recipe.out].name}${recipe.n > 1 ? `×${recipe.n}` : ""}</b><div class="costs">${costHtml}</div></div><button>${can ? "作る" : "材料不足"}</button>`;
+      row.innerHTML = `<img src="${itemIcon(recipe.out)}"><div class="craft-info"><b>${ITEMS[recipe.out].name}${recipe.n > 1 ? `×${recipe.n}` : ""}</b><div class="costs">${costHtml}</div></div><button>${can ? "作る" : hasMaterials ? "もちもの満杯" : "材料不足"}</button>`;
       row.querySelector("button").addEventListener("click", () => {
         if (this.hooks.craft?.(recipe)) {
           SFX.craft();
@@ -259,6 +264,49 @@ export class UI {
       : `そうび：なし（マントを作ると防御アップ）`;
   }
 
+  get storageOpen() {
+    return !this.storage.classList.contains("hidden");
+  }
+
+  openStorage(ctx) {
+    this.storageCtx = ctx;
+    this.storage.classList.remove("hidden");
+    this.renderStorage();
+  }
+
+  hideStorage() {
+    this.storage.classList.add("hidden");
+    this.storageCtx = null;
+  }
+
+  renderStorage() {
+    if (!this.storageCtx) return;
+    const { inventory, storage, title } = this.storageCtx;
+    const renderGrid = (inv, kind) => inv.slots.map((s, i) => {
+      const body = s
+        ? `<img src="${itemIcon(s.id)}">${s.count > 1 ? `<span class="count">${s.count}</span>` : ""}`
+        : "";
+      const itemTitle = s ? ` title="${ITEMS[s.id].name}"` : "";
+      return `<div class="inv-cell${kind === "player" && i < 8 ? " hotbar-cell" : ""}" data-kind="${kind}" data-index="${i}"${itemTitle}>${body}</div>`;
+    }).join("");
+
+    this.storage.innerHTML = `
+      <div class="panel storage-panel">
+        <div class="panel-title">📦 ${title} <span class="hint">Esc で閉じる / クリックで移動</span></div>
+        <div class="storage-columns">
+          <div class="storage-side"><div class="section-label">もちもの</div><div class="inv-grid">${renderGrid(inventory, "player")}</div></div>
+          <div class="storage-side"><div class="section-label">収納箱</div><div class="inv-grid">${renderGrid(storage, "storage")}</div></div>
+        </div>
+      </div>`;
+    this.storage.querySelectorAll(".inv-cell").forEach((cell) => {
+      cell.addEventListener("click", () => {
+        const index = Number(cell.dataset.index);
+        if (cell.dataset.kind === "player") this.hooks.storeItem?.(index);
+        else this.hooks.takeStoredItem?.(index);
+        this.renderStorage();
+      });
+    });
+  }
   // --- special overlays ----------------------------------------------------------------
 
   showBookRevival(bookName, cb) {

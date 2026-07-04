@@ -17,6 +17,7 @@ export const ITEMS = {
   torch: { name: "たいまつ", kind: "block", block: B.TORCH, icon: "🔥", stack: 99 },
   door: { name: "木の扉", kind: "block", block: B.DOOR, icon: "🚪", stack: 20 },
   workbench: { name: "作業台", kind: "block", block: B.WORKBENCH, icon: "🛠️", stack: 5 },
+  chest: { name: "収納箱", kind: "block", block: B.CHEST, icon: "📦", stack: 10 },
   bed: { name: "わらのベッド", kind: "block", block: B.BED, icon: "🛏️", stack: 10 },
   altar: { name: "職業の祭壇", kind: "block", block: B.ALTAR, icon: "🔮", stack: 3 },
   torii: { name: "鳥居", kind: "block", block: B.TORII, icon: "⛩️", stack: 5 },
@@ -43,6 +44,7 @@ export const ITEMS = {
 // unlock: quest stage id at which the recipe appears (see quests.js STAGES).
 export const RECIPES = [
   { out: "workbench", n: 1, cost: { log: 3 }, station: "hand", unlock: "GATHER_WOOD" },
+  { out: "chest", n: 1, cost: { plank: 4 }, station: "bench", unlock: "BUILD_HUT" },
   { out: "plank", n: 4, cost: { log: 1 }, station: "bench", unlock: "BUILD_HUT" },
   { out: "door", n: 1, cost: { plank: 2 }, station: "bench", unlock: "BUILD_HUT" },
   { out: "bed", n: 1, cost: { plank: 2, straw: 2 }, station: "bench", unlock: "BUILD_HUT" },
@@ -170,15 +172,39 @@ export class Inventory {
     return this.count(id) >= n;
   }
 
-  canCraft(recipe) {
+  clone() {
+    const inv = new Inventory(this.slots.length);
+    inv.slots = this.slots.map((s) => (s ? { ...s } : null));
+    inv.selected = this.selected;
+    return inv;
+  }
+
+  canAdd(id, n = 1) {
+    const stack = ITEMS[id].stack ?? 1;
+    let room = 0;
+    for (const s of this.slots) {
+      if (s && s.id === id) room += Math.max(0, stack - s.count);
+      else if (!s) room += stack;
+      if (room >= n) return true;
+    }
+    return false;
+  }
+
+  canCraftMaterials(recipe) {
     return Object.entries(recipe.cost).every(([id, n]) => this.count(id) >= n);
+  }
+
+  canCraft(recipe) {
+    if (!this.canCraftMaterials(recipe)) return false;
+    const trial = this.clone();
+    for (const [id, n] of Object.entries(recipe.cost)) trial.remove(id, n);
+    return trial.canAdd(recipe.out, recipe.n);
   }
 
   craft(recipe) {
     if (!this.canCraft(recipe)) return false;
     for (const [id, n] of Object.entries(recipe.cost)) this.remove(id, n);
-    this.add(recipe.out, recipe.n);
-    return true;
+    return this.add(recipe.out, recipe.n);
   }
 
   serialize() {
@@ -187,9 +213,10 @@ export class Inventory {
 
   load(data) {
     if (!data) return;
-    this.slots = data.slots.map((s) => (s ? { ...s } : null));
-    while (this.slots.length < 24) this.slots.push(null);
-    this.selected = data.selected ?? 0;
+    const size = this.slots.length;
+    this.slots = (data.slots ?? []).slice(0, size).map((s) => (s ? { ...s } : null));
+    while (this.slots.length < size) this.slots.push(null);
+    this.selected = Math.max(0, Math.min(size - 1, data.selected ?? 0));
     this.emit();
   }
 }

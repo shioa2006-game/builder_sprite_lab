@@ -17,6 +17,7 @@ export function writeSave(game) {
       savedAt: Date.now(),
       stage: game.quests.serialize(),
       inventory: game.inventory.serialize(),
+      storages: game.serializeStorages(),
       player: {
         pos: [game.player.pos.x, game.player.pos.y, game.player.pos.z],
         hp: game.player.hp,

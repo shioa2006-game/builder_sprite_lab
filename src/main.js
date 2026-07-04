@@ -61,6 +61,7 @@ class Game {
     this.workbenches = new Set();
     this.farmland = new Set();
     this.cropGrowth = new Map();
+    this.storages = new Map();
     this.world.onChange((x, y, z, id, prev) => this.onWorldChange(x, y, z, id, prev));
 
     this.chunks = new ChunkRenderer(this.world, this.scene);
@@ -130,6 +131,8 @@ class Game {
         this.inventory.slots[b] = t;
         this.inventory.emit();
       },
+      storeItem: (i) => this.storeItem(i),
+      takeStoredItem: (i) => this.takeStoredItem(i),
     };
 
     this.toastCooldowns = new Map();
@@ -169,6 +172,7 @@ class Game {
     this.chunks.buildAll();
     this.props.rebuildAll();
     this.inventory.load(data.inventory);
+    this.loadStorages(data.storages ?? []);
     this.quests.load(data.stage);
     this.daynight.hour = data.time?.hour ?? 8;
     this.daynight.day = data.time?.day ?? 1;
@@ -228,6 +232,7 @@ class Game {
     else if (prev === B.WORKBENCH) this.workbenches.delete(key);
     if (id === B.FARMLAND) this.farmland.add(key);
     else if (prev === B.FARMLAND) this.farmland.delete(key);
+    if (prev === B.CHEST && id !== B.CHEST) this.storages.delete(key);
     if (id === B.CROP1 || id === B.CROP2) {
       if (!this.cropGrowth.has(key)) this.cropGrowth.set(key, 0);
     } else {
@@ -630,9 +635,12 @@ class Game {
 
   breakBlock(x, y, z, bdef) {
     const id = this.world.get(x, y, z);
+    const key = cellKey(x, y, z);
+    const storage = id === B.CHEST ? this.storages.get(key) : null;
     this.world.set(x, y, z, B.AIR);
     SFX.breakBlock();
     const cx = x + 0.5, cy = y + 0.4, cz = z + 0.5;
+    if (storage) this.dropInventory(storage, cx, cy, cz);
     if (id === B.CROP3) {
       this.harvestCrop(cx, cy, cz);
       return;
@@ -657,6 +665,66 @@ class Game {
     SFX.pickup();
   }
 
+  storageAt(x, y, z) {
+    const key = cellKey(x, y, z);
+    let storage = this.storages.get(key);
+    if (!storage) {
+      storage = new Inventory(16);
+      this.storages.set(key, storage);
+    }
+    return storage;
+  }
+
+  openStorage(x, y, z) {
+    const storage = this.storageAt(x, y, z);
+    this.ui.openStorage({ inventory: this.inventory, storage, title: "収納箱" });
+  }
+
+  moveStack(from, fromIndex, to) {
+    const slot = from.slots[fromIndex];
+    if (!slot) return false;
+    if (!to.canAdd(slot.id, slot.count)) {
+      this.throttledToast("storage-full", "移動先がいっぱいです");
+      return false;
+    }
+    if (!to.add(slot.id, slot.count)) return false;
+    from.slots[fromIndex] = null;
+    from.emit();
+    return true;
+  }
+
+  storeItem(index) {
+    const storage = this.ui.storageCtx?.storage;
+    if (!storage) return false;
+    return this.moveStack(this.inventory, index, storage);
+  }
+
+  takeStoredItem(index) {
+    const storage = this.ui.storageCtx?.storage;
+    if (!storage) return false;
+    return this.moveStack(storage, index, this.inventory);
+  }
+
+  dropInventory(inventory, x, y, z) {
+    for (const slot of inventory.slots) {
+      if (slot) this.spawnDrop(slot.id, slot.count, x, y, z);
+    }
+  }
+
+  serializeStorages() {
+    return [...this.storages.entries()].map(([key, inventory]) => ({ key, inventory: inventory.serialize() }));
+  }
+
+  loadStorages(storages) {
+    this.storages.clear();
+    for (const entry of storages) {
+      const [x, y, z] = entry.key.split(",").map(Number);
+      if (this.world.get(x, y, z) !== B.CHEST) continue;
+      const inventory = new Inventory(16);
+      inventory.load(entry.inventory);
+      this.storages.set(entry.key, inventory);
+    }
+  }
   // --- interact ---------------------------------------------------------------------
 
   interact() {
@@ -686,6 +754,9 @@ class Game {
         break;
       case "sleep":
         this.trySleep();
+        break;
+      case "storage":
+        this.openStorage(x, y, z);
         break;
       case "harvest":
         this.world.set(x, y, z, B.AIR);
@@ -803,6 +874,7 @@ class Game {
     // Global keys that work with menus open.
     if (input.rawPressed("escape")) {
       if (this.ui.menuOpen) this.ui.closeMenu();
+      else if (this.ui.storageOpen) this.ui.hideStorage();
       else if (!this.ui.pause.classList.contains("hidden")) this.ui.hidePause();
       else if (this.started && !this.ui.dialogue.open) this.ui.showPause(() => writeSave(this), null);
     }
