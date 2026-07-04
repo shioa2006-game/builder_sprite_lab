@@ -22,6 +22,9 @@ export const ITEMS = {
   altar: { name: "職業の祭壇", kind: "block", block: B.ALTAR, icon: "🔮", stack: 3 },
   torii: { name: "鳥居", kind: "block", block: B.TORII, icon: "⛩️", stack: 5 },
   scarecrow: { name: "かかし", kind: "block", block: B.SCARECROW, icon: "🎃", stack: 5 },
+  waterway: { name: "用水路", kind: "block", block: B.WATERWAY, tile: "waterway_top", stack: 99 },
+  kamado: { name: "かまど", kind: "block", block: B.KAMADO, icon: "🍳", stack: 3 },
+  table: { name: "ちゃぶ台", kind: "block", block: B.TABLE, icon: "🪑", stack: 5 },
   // materials
   straw: { name: "わら", kind: "material", icon: "🌾", stack: 99 },
   copper: { name: "銅こうせき", kind: "material", icon: "🟠", stack: 99 },
@@ -29,6 +32,10 @@ export const ITEMS = {
   wing: { name: "こうもりのはね", kind: "material", icon: "🦇", stack: 99 },
   rice: { name: "米", kind: "material", icon: "🍚", stack: 99 },
   seed: { name: "種もみ", kind: "seed", icon: "🌱", stack: 99 },
+  clay: { name: "ねん土", kind: "material", icon: "🟤", stack: 99 },
+  hide: { name: "けもの皮", kind: "material", icon: "🐾", stack: 99 },
+  fish: { name: "さかな", kind: "material", icon: "🐟", stack: 99 },
+  mushroom: { name: "きのこ", kind: "material", icon: "🍄", stack: 99 },
   // tools / weapons / armor
   hammer_wood: { name: "木のハンマー", kind: "tool", tier: 0, speed: 1, icon: "🔨" },
   hammer_stone: { name: "石のハンマー", kind: "tool", tier: 1, speed: 2, icon: "⚒️" },
@@ -37,8 +44,13 @@ export const ITEMS = {
   sword_copper: { name: "銅の剣", kind: "weapon", atk: 7, icon: "⚔️" },
   cape: { name: "こうもりのマント", kind: "armor", def: 2, hp: 6, icon: "🧣" },
   // food
+  // buff: 食べると一定時間の満腹バフ {t: 秒, atk: 攻撃+, regen: HP自動回復/秒}。
+  // 空腹ペナルティは無し（バフ型）。かまど料理ほど強いバフがつく。
   herb: { name: "やくそう", kind: "food", heal: 5, icon: "🌿", stack: 99 },
-  onigiri: { name: "おにぎり", kind: "food", heal: 12, icon: "🍙", stack: 99 },
+  onigiri: { name: "おにぎり", kind: "food", heal: 12, icon: "🍙", stack: 99, buff: { t: 60, atk: 1, regen: 0 } },
+  grilled_fish: { name: "焼き魚", kind: "food", heal: 16, icon: "🍢", stack: 99, buff: { t: 90, atk: 1, regen: 0.5 } },
+  mushroom_soup: { name: "きのこ汁", kind: "food", heal: 14, icon: "🍲", stack: 99, buff: { t: 90, atk: 0, regen: 1.0 } },
+  feast: { name: "ごちそう膳", kind: "food", heal: 30, icon: "🍱", stack: 20, buff: { t: 150, atk: 2, regen: 1.0 } },
 };
 
 // unlock: quest stage id at which the recipe appears (see quests.js STAGES).
@@ -63,6 +75,14 @@ export const RECIPES = [
   { out: "thatch", n: 2, cost: { straw: 2 }, station: "bench", unlock: "BUILD_SHRINE" },
   { out: "altar", n: 1, cost: { stone: 3, copper: 1 }, station: "bench", unlock: "BUILD_SHRINE" },
   { out: "torii", n: 1, cost: { log: 4 }, station: "bench", unlock: "BUILD_SHRINE" },
+  // --- 第2章 ---------------------------------------------------------------
+  { out: "waterway", n: 2, cost: { stone: 2, clay: 1 }, station: "bench", unlock: "REPAIR_PADDY" },
+  { out: "kamado", n: 1, cost: { stone: 4, clay: 2 }, station: "bench", unlock: "BUILD_KITCHEN" },
+  { out: "table", n: 1, cost: { plank: 3 }, station: "bench", unlock: "BUILD_KITCHEN" },
+  // かまど料理（station: "kamado" はかまどの近くでだけ作れる）
+  { out: "grilled_fish", n: 1, cost: { fish: 1 }, station: "kamado", unlock: "COOK_TOGETHER" },
+  { out: "mushroom_soup", n: 1, cost: { mushroom: 2, herb: 1 }, station: "kamado", unlock: "COOK_TOGETHER" },
+  { out: "feast", n: 1, cost: { rice: 2, fish: 1, mushroom: 1 }, station: "kamado", unlock: "COOK_TOGETHER" },
 ];
 
 // Item id for a block id (for drops / blueprint material lists).

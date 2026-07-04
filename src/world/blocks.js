@@ -33,6 +33,12 @@ export const B = {
   BANNER: 25,
   BUSH: 26,
   CHEST: 27,
+  MUD: 28,
+  WATERWAY: 29,
+  KAMADO: 30,
+  TABLE: 31,
+  MUSHROOM: 32,
+  FISH_SPOT: 33,
 };
 
 // tex: atlas tile ids for [top, side, bottom] (cube blocks only).
@@ -66,6 +72,12 @@ export const BLOCK_DEFS = {
   [B.SCARECROW]: { name: "かかし", solid: false, opaque: false, prop: true, hardness: 0.4, tier: 0, drops: "scarecrow" },
   [B.BANNER]: { name: "職業の旗", solid: false, opaque: false, prop: true, hardness: Infinity, tier: 9, interact: "banner" },
   [B.BUSH]: { name: "わら草", solid: false, opaque: false, prop: true, hardness: 0.1, tier: 0, drops: "straw", bonusDrops: [["herb", 0.3]] },
+  [B.MUD]: { name: "泥だまり", solid: true, opaque: true, tex: ["mud", "mud", "dirt"], hardness: 0.6, tier: 0, drops: "clay" },
+  [B.WATERWAY]: { name: "用水路", solid: true, opaque: true, tex: ["waterway_top", "stone", "stone"], hardness: 0.9, tier: 0, drops: "waterway" },
+  [B.KAMADO]: { name: "かまど", solid: true, opaque: false, prop: true, hardness: 0.8, tier: 0, drops: "kamado", interact: "cook" },
+  [B.TABLE]: { name: "ちゃぶ台", solid: true, opaque: false, prop: true, hardness: 0.5, tier: 0, drops: "table" },
+  [B.MUSHROOM]: { name: "きのこ", solid: false, opaque: false, prop: true, hardness: 0.1, tier: 0, drops: "mushroom" },
+  [B.FISH_SPOT]: { name: "魚のかげ", solid: false, opaque: false, prop: true, hardness: 0.12, tier: 0, drops: "fish" },
 };
 
 export const isSolidFor = (id, kind) => {
@@ -171,6 +183,25 @@ const TILE_PAINTERS = {
     paintNoise(ctx, ox, oy, "#6d4a28", ["#5f3f21", "#7b552f"], rand, 30);
     ctx.fillStyle = "#4f3319";
     for (let y = 1; y < TILE; y += 4) ctx.fillRect(ox, oy + y, TILE, 2);
+  },
+  mud(ctx, ox, oy, rand) {
+    paintNoise(ctx, ox, oy, "#4f3a26", ["#453221", "#5c452e", "#3a2a1a", "#66503a"], rand, 50);
+    ctx.fillStyle = "#6d5942";
+    for (const [x, y] of [[3, 4], [10, 8], [6, 12], [12, 3]]) {
+      if (rand() < 0.8) ctx.fillRect(ox + x, oy + y, 2, 1); // ぬめった照り
+    }
+  },
+  waterway_top(ctx, ox, oy, rand) {
+    // 石の縁 + 中央を流れる水。
+    paintNoise(ctx, ox, oy, "#8b9196", ["#7c8287", "#9aa1a6"], rand, 20);
+    ctx.fillStyle = "#3f7fd0";
+    ctx.fillRect(ox + 3, oy, TILE - 6, TILE);
+    for (let y = 0; y < TILE; y += 1) {
+      if (rand() < 0.4) {
+        ctx.fillStyle = rand() < 0.5 ? "#5b9be6" : "#4a8cdd";
+        ctx.fillRect(ox + 4 + Math.floor(rand() * (TILE - 8)), oy + y, 2, 1);
+      }
+    }
   },
 };
 

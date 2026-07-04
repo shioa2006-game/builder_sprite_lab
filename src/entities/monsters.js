@@ -8,6 +8,10 @@ const SLIME_A = new URL("../../assets/nonhumanoids/slime_idle_a_8dir.png", impor
 const SLIME_B = new URL("../../assets/nonhumanoids/slime_idle_b_8dir.png", import.meta.url).href;
 const BAT_A = new URL("../../assets/nonhumanoids/night_bat_idle_a_8dir.png", import.meta.url).href;
 const BAT_B = new URL("../../assets/nonhumanoids/night_bat_idle_b_8dir.png", import.meta.url).href;
+const RAT_A = new URL("../../assets/nonhumanoids/field_rat_idle_a_8dir.png", import.meta.url).href;
+const RAT_B = new URL("../../assets/nonhumanoids/field_rat_idle_b_8dir.png", import.meta.url).href;
+const DORO_A = new URL("../../assets/nonhumanoids/dorotabo_idle_a_8dir.png", import.meta.url).href;
+const DORO_B = new URL("../../assets/nonhumanoids/dorotabo_idle_b_8dir.png", import.meta.url).href;
 
 export const MONSTER_TYPES = {
   slime: {
@@ -30,6 +34,32 @@ export const MONSTER_TYPES = {
     hp: 70, atk: 5, scale: 2.6, flying: false, aggro: 40, speed: 2.4,
     drops: [["jelly", 6, 10], ["copper", 2, 3]],
     tint: 0xff8f8f,
+    boss: true,
+  },
+  // --- 第2章: 南の田の村 -------------------------------------------------------
+  field_rat: {
+    // 速い・弱い・群れる地上ザコ。昼、田を食い荒らす。
+    name: "おおねずみ",
+    sheets: [RAT_A, RAT_B],
+    hp: 4, atk: 2, scale: 0.8, flying: false, aggro: 8, speed: 3.6,
+    drops: [["hide", 1, 1], ["rice", 0, 1]],
+    tint: 0xffffff,
+  },
+  dorotabo: {
+    // 遅い・硬い・一撃が重い泥の妖怪。夜、泥だまりから湧く。
+    name: "どろたぼう",
+    sheets: [DORO_A, DORO_B],
+    hp: 16, atk: 4, scale: 1.15, flying: false, aggro: 6, speed: 1.9,
+    drops: [["clay", 1, 2]],
+    tint: 0xffffff,
+  },
+  paddy_boss: {
+    // 第2章の章末ボス: どろたぼうの大型化（scale+tint、画像は共用）。
+    name: "泥田の主",
+    sheets: [DORO_A, DORO_B],
+    hp: 90, atk: 6, scale: 2.4, flying: false, aggro: 40, speed: 2.2,
+    drops: [["clay", 6, 10], ["copper", 2, 3]],
+    tint: 0xd08a6a,
     boss: true,
   },
 };
@@ -319,7 +349,16 @@ export class MonsterManager {
       if (distBase < 17 || distPlayer < 9) continue;
       const y = ctx.world.terrainSurfaceY(x, z); // real ground, not a tree canopy
       if (y <= WORLD.WATER_LEVEL + 1) continue; // no spawning in the sea
-      const type = ctx.isNight && Math.random() < 0.45 ? "bat" : "slime";
+      // エリア別スポーン: 南の田の村（z >= NORTH_D+6）は昼=おおねずみ、
+      // 夜=どろたぼう。北の島は従来どおりスライム/こうもり。
+      let type;
+      if (z >= WORLD.NORTH_D + 6) {
+        type = ctx.isNight
+          ? (Math.random() < 0.65 ? "dorotabo" : "bat")
+          : (Math.random() < 0.75 ? "field_rat" : "slime");
+      } else {
+        type = ctx.isNight && Math.random() < 0.45 ? "bat" : "slime";
+      }
       this.spawn(type, x + 0.5, y + (type === "bat" ? 2 : 0.1), z + 0.5);
       return;
     }

@@ -1,5 +1,6 @@
 import { PLACES } from "../world/world.js";
 import { SFX } from "./sfx.js";
+import { Chapter2 } from "./quests2.js";
 
 // Linear story stages, in order.
 export const STAGE_ORDER = [
@@ -17,6 +18,16 @@ export const STAGE_ORDER = [
   "BUILD_SHRINE",
   "SHRINE_DONE",
   "POSTGAME",
+  // --- 第2章「荒れた田の村」（進行は quests2.js、脚本は content/chapter2.js） ---
+  "CH2_INTRO",
+  "FIX_BRIDGE",
+  "REACH_VILLAGE",
+  "REPAIR_PADDY",
+  "BUILD_KITCHEN",
+  "COOK_TOGETHER",
+  "PADDY_PREP",
+  "PADDY_DEFENSE",
+  "CH2_DONE",
 ];
 
 export const stageIndex = (s) => STAGE_ORDER.indexOf(s);
@@ -29,13 +40,23 @@ export class QuestManager {
   constructor(game) {
     this.game = game; // facade provided by main.js
     this.stage = "INTRO";
-    this.counters = { planted: 0, harvested: 0 };
+    this.counters = { planted: 0, harvested: 0, cooked: 0 };
     this.flags = {};
     this.busy = false; // a cutscene/dialogue is running
+    this.ch2 = new Chapter2(this);
+  }
+
+  // 第2章のステージか（CH2_INTRO 以降は quests2.js に委譲する）。
+  isCh2() {
+    return stageIndex(this.stage) >= stageIndex("CH2_INTRO");
   }
 
   setStage(stage, silent = false) {
     this.stage = stage;
+    // 社に祈った日を記録: この「翌朝」に第2章が始まる (ch2.maybeStart)。
+    if (stage === "POSTGAME" && this.flags.postgameDay == null) {
+      this.flags.postgameDay = this.game.daynight.day;
+    }
     this.game.onStageChanged();
     if (!silent) {
       const text = this.objectiveText();
@@ -73,7 +94,7 @@ export class QuestManager {
       case "POSTGAME":
         return "ジパングの復興は続く…（自由に建築しよう）";
       default:
-        return "";
+        return this.isCh2() ? this.ch2.objectiveText() : "";
     }
   }
 
@@ -103,6 +124,15 @@ export class QuestManager {
   // Called every frame by the game loop.
   update() {
     if (this.busy) return;
+    if (this.isCh2()) {
+      this.ch2.update();
+      return;
+    }
+    if (this.stage === "POSTGAME") {
+      this.game.ui.setObjective(this.objectiveText());
+      this.ch2.maybeStart();
+      return;
+    }
     switch (this.stage) {
       case "GATHER_WOOD":
         this.game.ui.setObjective(this.objectiveText());
@@ -171,6 +201,7 @@ export class QuestManager {
   }
 
   onBlueprintComplete(id) {
+    if (this.ch2.onBlueprintComplete(id)) return;
     if (id === "hut" && this.stage === "BUILD_HUT") {
       this.busy = true;
       SFX.levelup();
@@ -233,6 +264,7 @@ export class QuestManager {
   }
 
   onTalk(villagerId) {
+    if (this.ch2.onTalk(villagerId)) return true;
     const v = this.game.villager(villagerId);
     if (this.stage === "MEET_MINA" && villagerId === "mina") {
       this.busy = true;
@@ -304,6 +336,7 @@ export class QuestManager {
   }
 
   onRaidEnd(win) {
+    if (this.ch2.onRaidEnd(win)) return;
     if (this.stage !== "DEFENSE") return;
     if (win) {
       this.busy = true;

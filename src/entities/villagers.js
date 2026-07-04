@@ -38,6 +38,13 @@ export const VILLAGER_DEFS = {
     colors: { sleeve: 0x4a6440, hand: 0xcfa070, pants: 0x57503f, boot: 0x3a2f26, headBack: 0x4c4038, bodyBack: 0x3a4f33 },
     fighter: false,
   },
+  inaho: {
+    name: "イナホ",
+    title: "料理見習い",
+    sheet: HUMANOIDS("cook_body_8dir.png"),
+    colors: { sleeve: 0xf2e6d0, hand: 0xeec39a, pants: 0x8a4a2a, boot: 0x5a3a24, headBack: 0x1c1a18, bodyBack: 0xb5832e },
+    fighter: false,
+  },
 };
 
 function makeLabelSprite(text, color = "#ffffff") {
@@ -165,7 +172,30 @@ export class Villager extends Entity {
           }
         }
       }
+    } else if (ctx.mealPos) {
+      // 食事シーン: 食堂のちゃぶ台のまわりに集まる（1日1回の団らん）。
+      this.rig.setTool(null);
+      if (!this.mealSeat) {
+        const hash = [...this.id].reduce((n, c) => n + c.charCodeAt(0), 0);
+        const a = (hash % 8) * (Math.PI / 4);
+        this.mealSeat = new THREE.Vector3(ctx.mealPos.x + Math.cos(a) * 1.2, this.pos.y, ctx.mealPos.z + Math.sin(a) * 1.2);
+      }
+      desired = this.mealSeat;
+      if (this.pos.distanceTo(this.mealSeat) < 0.8) {
+        this.facing.set(ctx.mealPos.x - this.pos.x, ctx.mealPos.z - this.pos.z);
+      }
+    } else if (this.id === "inaho" && ctx.kitchenPos) {
+      // 料理人はかまどの前が持ち場。ときどき鍋をかき回す。
+      this.rig.setTool(null);
+      this.mealSeat = null;
+      desired = ctx.kitchenPos;
+      const d = Math.hypot(ctx.kitchenPos.x - this.pos.x, ctx.kitchenPos.z - this.pos.z);
+      if (d < 1.4 && this.thinkTimer <= 0) {
+        this.thinkTimer = 2.4 + Math.random() * 1.6;
+        this.rig.startAttack(); // かき混ぜモーション
+      }
     } else if (ctx.farmWork && this.id === "mina") {
+      this.mealSeat = null;
       this.rig.setTool(null);
       // Tend the crops: walk to a random crop cell, "water" it for a moment.
       if (this.workTimer > 0) {
@@ -179,6 +209,7 @@ export class Villager extends Entity {
       desired = this.moveTarget;
     } else {
       this.rig.setTool(null);
+      this.mealSeat = null;
       if (this.thinkTimer <= 0) {
         this.thinkTimer = 3 + Math.random() * 4;
         if (Math.random() < 0.65) {

@@ -2,14 +2,16 @@ import * as THREE from "three";
 import { Input } from "./core/input.js";
 import { cellKey } from "./core/utils.js";
 import { B, BLOCK_DEFS } from "./world/blocks.js";
-import { VoxelWorld, WORLD, PLACES } from "./world/world.js";
+import { VoxelWorld, WORLD, PLACES, FISH_SPOTS } from "./world/world.js";
 import { ChunkRenderer } from "./world/mesher.js";
 import { PropRenderer } from "./world/props.js";
 import { ITEMS, Inventory, itemForBlock } from "./game/items.js";
 import { QuestManager, stageIndex } from "./game/quests.js";
+import { paddyDefenseConfig } from "./game/quests2.js";
 import { JobManager } from "./game/jobs.js";
 import { FarmingSystem } from "./systems/farming.js";
 import { StorageSystem } from "./systems/storage.js";
+import { CookingSystem } from "./systems/cooking.js";
 import { CombatSystem } from "./systems/combat.js";
 import { SMALL_TALK, SMALL_TALK_FALLBACK } from "./content/smalltalk.js";
 import { DayNight } from "./game/daynight.js";
@@ -66,9 +68,11 @@ class Game {
     // each system from onWorldChange (see the delegate getters/methods below —
     // entities and quests reach these through the game "ctx" facade).
     this.workbenches = new Set();
+    this.kamados = new Set();
     this.farming = new FarmingSystem(this);
     this.storage = new StorageSystem(this);
     this.combat = new CombatSystem(this);
+    this.cooking = new CookingSystem(this);
     this.world.onChange((x, y, z, id, prev) => this.onWorldChange(x, y, z, id, prev));
 
     this.chunks = new ChunkRenderer(this.world, this.scene);
@@ -130,6 +134,7 @@ class Game {
       craft: (recipe) => {
         if (!this.inventory.craft(recipe)) return false;
         this.quests.onCrafted(recipe.out);
+        if (recipe.station === "kamado") this.cooking.onCooked();
         this.ui.toast(`✨ ${ITEMS[recipe.out].name} を作った！`);
         return true;
       },
@@ -183,8 +188,17 @@ class Game {
     // ワールド生成の世代チェック。セーブは生成直後の地形との差分（flat index）
     // なので、生成が変わった後に黙って読むと地形と建物がずれる。不一致は
     // プレイヤーに明示して選んでもらう（セーブ自体は消さない）。
-    const savedWorld = data.world ?? { version: 1 };
-    if (savedWorld.version !== WORLD.GEN_VERSION) {
+    // 例外＝非破壊移行: 旧版から W/H が同じで D だけ増えた場合、flat index
+    // (z*W+x)*H+y は既存セルで並びが変わらず、旧マップ(z<旧D)の生成も
+    // 据え置いているため、無警告でそのまま読み込める（v1→v2 の南拡張）。
+    const savedWorld = data.world ?? { version: 1, size: [64, 64, 24] };
+    const savedSize = savedWorld.size ?? [64, 64, 24];
+    const nonDestructive =
+      savedWorld.version < WORLD.GEN_VERSION &&
+      savedSize[0] === WORLD.W &&
+      savedSize[2] === WORLD.H &&
+      savedSize[1] <= WORLD.D;
+    if (savedWorld.version !== WORLD.GEN_VERSION && !nonDestructive) {
       this.ui.dialogue.choice(
         "⚠️ アップデートで島の生成が変わりました。このセーブを読み込むと、地形と建物の位置がずれる可能性があります。",
         ["それでも読み込む", "やめる（タイトルへ）"],
@@ -216,7 +230,14 @@ class Game {
     }
     for (const done of data.blueprintsDone ?? []) this.blueprints.completed.add(done);
     if (data.blueprint) {
-      const anchors = { hut: PLACES.hut, farm: PLACES.farm, shrine: PLACES.shrine };
+      const anchors = {
+        hut: PLACES.hut,
+        farm: PLACES.farm,
+        shrine: PLACES.shrine,
+        bridge: PLACES.bridge,
+        paddy: PLACES.waterway,
+        kitchen: PLACES.kitchen,
+      };
       const anchor = anchors[data.blueprint.id];
       const anchorOff = data.blueprint.id === "shrine" ? 2 : 1;
       // Prefer the exact baseY recorded in the save; fall back to the pristine
@@ -234,6 +255,13 @@ class Game {
     if (this.quests.stage === "MEET_MINA") this.villager("mina")?.marker && (this.villager("mina").marker.visible = true);
     if (this.quests.stage === "PREPARE") this.villager("gonta")?.marker && (this.villager("gonta").marker.visible = true);
     if (this.quests.stage === "DEFENSE") this.quests.setStage("PREPARE", true);
+    if (this.quests.stage === "PADDY_DEFENSE") this.quests.setStage("PADDY_PREP", true);
+    if (this.quests.stage === "PADDY_PREP") this.villager("gonta")?.marker && (this.villager("gonta").marker.visible = true);
+    // 旧セーブ(第2章実装前)が POSTGAME のまま読み込まれた場合も「翌朝」に
+    // 第2章が始まるように、社に祈った日を過去日として補完する。
+    if (this.quests.stage === "POSTGAME" && this.quests.flags.postgameDay == null) {
+      this.quests.flags.postgameDay = this.daynight.day - 1;
+    }
     this.started = true;
     this.ui.setHp(this.player.hp, this.player.maxHp);
     this.ui.setHotbar(this.inventory);
@@ -243,6 +271,7 @@ class Game {
 
   rescanWorld() {
     this.workbenches.clear();
+    this.kamados.clear();
     this.farming.clearIndex();
     for (let z = 0; z < WORLD.D; z += 1) {
       for (let x = 0; x < WORLD.W; x += 1) {
@@ -251,6 +280,7 @@ class Game {
           if (id === B.AIR) continue;
           const key = cellKey(x, y, z);
           if (id === B.WORKBENCH) this.workbenches.add(key);
+          if (id === B.KAMADO) this.kamados.add(key);
           if (id === B.BANNER) this.bannerEntity.pos.set(x + 0.5, y, z + 0.5);
           this.farming.indexCell(key, id);
         }
@@ -262,6 +292,8 @@ class Game {
     const key = cellKey(x, y, z);
     if (id === B.WORKBENCH) this.workbenches.add(key);
     else if (prev === B.WORKBENCH) this.workbenches.delete(key);
+    if (id === B.KAMADO) this.kamados.add(key);
+    else if (prev === B.KAMADO) this.kamados.delete(key);
     if (id === B.BANNER) this.bannerEntity.pos.set(x + 0.5, y, z + 0.5);
     this.farming.onWorldChange(key, id, prev);
     this.storage.onWorldChange(key, id, prev);
@@ -306,10 +338,15 @@ class Game {
     this.ui.setBaseLevel(level);
   }
 
-  startDefense() {
+  startDefense(kind = "banner") {
     this.daynight.forceNight();
-    this.defense.start();
-    this.ui.toast("⚠️ 魔物の大群が 拠点にせまっている！");
+    if (kind === "paddy") {
+      this.defense.start(paddyDefenseConfig());
+      this.ui.toast("⚠️ 魔物の群れが 田んぼにせまっている！");
+    } else {
+      this.defense.start();
+      this.ui.toast("⚠️ 魔物の大群が 拠点にせまっている！");
+    }
   }
 
   // --- system facade (ctx) -----------------------------------------------------------
@@ -354,6 +391,30 @@ class Game {
 
   get storages() {
     return this.storage.storages;
+  }
+
+  // 南の島へ渡れるか（第2章で橋の設計図が完成すると true。セーブに永続化）。
+  get southOpen() {
+    return !!this.quests.flags.southOpen;
+  }
+
+  // 最初のかまどの位置（イナホの持ち場）。まだ無ければ null。
+  kitchenPos() {
+    for (const key of this.kamados) {
+      const [x, , z] = key.split(",").map(Number);
+      return { x: x + 0.5, z: z + 1.5 };
+    }
+    return null;
+  }
+
+  // 魚のかげは毎朝わき直す（獲った分だけ）。
+  respawnFishSpots() {
+    for (const spot of FISH_SPOTS) {
+      const y = WORLD.WATER_LEVEL + 1;
+      if (this.world.get(spot.x, y, spot.z) === B.AIR && this.world.get(spot.x, y - 1, spot.z) === B.WATER) {
+        this.world.set(spot.x, y, spot.z, B.FISH_SPOT);
+      }
+    }
   }
 
   throttledToast(kind, text) {
@@ -479,7 +540,7 @@ class Game {
 
     // Weapon swing (and bare-hand slap).
     if (pressed && (!def || def.kind === "weapon" || def.kind === "tool")) {
-      const atk = def?.kind === "weapon" ? def.atk : 1;
+      const atk = (def?.kind === "weapon" ? def.atk : 1) + this.cooking.atkBonus;
       if (this.player.attackCooldown <= 0) {
         this.player.attackCooldown = 0.42;
         this.player.rig.startAttack();
@@ -539,6 +600,12 @@ class Game {
     // Place a block.
     if (pressed && def?.kind === "block" && this.aim) {
       const p = this.aim.place;
+      // 見えない壁: southOpen まで海峡より南には手動でブロックを置けない
+      //（水上に足場を積んで渡る抜け道の封じ。設計図のオートスナップは対象外）。
+      if (!this.southOpen && p.z > WORLD.GATE_Z) {
+        this.throttledToast("gate", "📖「その先に 手を出すのは まだ早い」");
+        return;
+      }
       const cur = this.world.get(p.x, p.y, p.z);
       if ((cur === B.AIR || cur === B.WATER) && this.world.inBounds(p.x, p.y, p.z) && !this.placeBlockedByEntity(p)) {
         this.world.set(p.x, p.y, p.z, def.block);
@@ -560,13 +627,14 @@ class Game {
       }
     }
 
-    // Eat.
+    // Eat. バフ付き料理は満タンでも食べられる（満腹バフの掛け直し）。
     if (pressed && def?.kind === "food") {
-      if (this.player.hp < this.player.maxHp) {
+      if (this.player.hp < this.player.maxHp || def.buff) {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + def.heal);
         this.inventory.removeFromSlot(this.inventory.selected, 1);
         SFX.eat();
         this.ui.toast(`${def.icon} ${def.name}を食べた（HP+${def.heal}）`);
+        this.cooking.applyFood(def);
       } else {
         this.throttledToast("full", "おなかは すいていない");
       }
@@ -636,7 +704,10 @@ class Game {
     const def = BLOCK_DEFS[this.aim.id];
     switch (def?.interact) {
       case "craft":
-        this.ui.openMenu(this.menuCtx(true));
+        this.ui.openMenu(this.menuCtx({ bench: true }));
+        break;
+      case "cook":
+        this.ui.openMenu(this.menuCtx({ kamado: true }));
         break;
       case "sleep":
         this.trySleep();
@@ -691,20 +762,20 @@ class Game {
     this.ui.toast("🌅 朝になった（HP全回復・セーブしました）");
   }
 
-  menuCtx(forceBench = false) {
-    let nearBench = forceBench;
-    if (!nearBench) {
-      for (const key of this.workbenches) {
+  menuCtx(force = {}) {
+    const near = (cells) => {
+      for (const key of cells) {
         const [x, y, z] = key.split(",").map(Number);
         if (Math.hypot(x + 0.5 - this.player.pos.x, z + 0.5 - this.player.pos.z) < 3.5 && Math.abs(y - this.player.pos.y) < 3) {
-          nearBench = true;
-          break;
+          return true;
         }
       }
-    }
+      return false;
+    };
     return {
       inventory: this.inventory,
-      nearBench,
+      nearBench: force.bench || near(this.workbenches),
+      nearKamado: force.kamado || near(this.kamados),
       stageIdx: stageIndex(this.quests.stage),
       stageIndexOf: stageIndex,
     };
@@ -819,6 +890,14 @@ class Game {
       const wantJump = this.input.down(" ");
       this.player.update(dt, this.world, move, this.cameraYaw, wantJump);
 
+      // 見えない壁: 橋が架かる(southOpen)まで南の島へは渡れない。水上を
+      // ブロックで渡る・泳ぐ抜け道もここで塞ぐ（設置側は primaryAction）。
+      if (!this.southOpen && this.player.pos.z > WORLD.GATE_Z) {
+        this.player.pos.z = WORLD.GATE_Z;
+        this.player.vel.z = Math.min(0, this.player.vel.z);
+        this.throttledToast("gate", "📖「この先へ渡るすべが無い。今は戻るのじゃ」");
+      }
+
       // Show the held hammer / weapon in the hero's hand (other items = bare hands).
       const heldSlot = this.inventory.held();
       const heldDef = heldSlot ? ITEMS[heldSlot.id] : null;
@@ -828,15 +907,20 @@ class Game {
 
       this.updateAim();
       this.daynight.update(dt);
+      if (this.daynight.day !== this.lastFishDay) {
+        this.lastFishDay = this.daynight.day;
+        this.respawnFishSpots();
+      }
       this.farming.update(dt);
+      this.cooking.update(dt);
 
       // Monsters.
       const mctx = {
         world: this.world,
         player: this.player,
         villagers: this.villagers,
-        bannerEntity: this.bannerEntity,
-        bannerPos: this.bannerEntity.pos,
+        bannerEntity: this.defense.targetEntity ?? this.bannerEntity,
+        bannerPos: (this.defense.targetEntity ?? this.bannerEntity).pos,
         cameraYaw: this.cameraYaw,
         isNight: this.daynight.isNight,
         time,
@@ -857,8 +941,10 @@ class Game {
         cameraYaw: this.cameraYaw,
         raidActive: this.defense.active,
         monsters: this.monsters.monsters,
-        bannerPos: this.bannerEntity.pos,
+        bannerPos: (this.defense.targetEntity ?? this.bannerEntity).pos,
         farmWork: this.blueprints.completed.has("farm"),
+        mealPos: this.cooking.mealPos(),
+        kitchenPos: this.kitchenPos(),
         time,
         hurtMonster: (m, dmg, from) => this.hurtMonster(m, dmg, from),
         healAlliesNear: (pos, r, n) => this.healAlliesNear(pos, r, n),
@@ -893,7 +979,15 @@ class Game {
       this.ui.setClock(this.daynight.clockText());
       if (this.defense.active) {
         const boss = this.defense.boss && !this.defense.boss.dead ? this.defense.boss : null;
-        this.ui.setRaid(true, this.defense.bannerHp, this.defense.bannerMaxHp, boss?.hp, boss?.maxHp);
+        this.ui.setRaid(
+          true,
+          this.defense.bannerHp,
+          this.defense.bannerMaxHp,
+          boss?.hp,
+          boss?.maxHp,
+          this.defense.cfg.label,
+          boss ? `👑 ${boss.def.name}` : undefined,
+        );
       } else {
         this.ui.setRaid(false);
       }

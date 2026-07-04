@@ -21,7 +21,7 @@ try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
     return { world: raw.world, stage: raw.stage.stage };
   }, SAVE_KEY);
-  expect(saved.world?.version === 1, `セーブに world.version が記録される (${JSON.stringify(saved.world)})`);
+  expect(saved.world?.version === 2, `セーブに world.version が記録される (${JSON.stringify(saved.world)})`);
   expect(Array.isArray(saved.world?.size) && saved.world.size.length === 3, `world.size を記録 (${saved.world.size})`);
   expect(typeof saved.world?.seed === "number", `world.seed を記録 (${saved.world.seed})`);
 
@@ -35,6 +35,22 @@ try {
     choiceOpen: !window.__game.ui.choiceBox.classList.contains("hidden"),
   }));
   expect(normal.started === true && normal.choiceOpen === false, "一致時は確認なしでロードされる");
+
+  // --- 既知の非破壊移行: v1(64x64x24) セーブは無警告でロードされる ----------------------
+  await page.evaluate((SAVE_KEY) => {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+    raw.world = { version: 1, size: [64, 64, 24] }; // 南拡張前のセーブを再現
+    localStorage.setItem(SAVE_KEY, JSON.stringify(raw));
+  }, SAVE_KEY);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(2000);
+  await page.click(".btn-continue");
+  await page.waitForTimeout(1500);
+  const migrated = await page.evaluate(() => ({
+    started: window.__game.started,
+    choiceOpen: !window.__game.ui.choiceBox.classList.contains("hidden"),
+  }));
+  expect(migrated.started === true && migrated.choiceOpen === false, "v1セーブ(Dのみ増加)は無警告で移行ロード");
 
   // --- バージョン不一致: 警告 → やめる → タイトルへ（セーブは残る） --------------------
   await page.evaluate((SAVE_KEY) => {
