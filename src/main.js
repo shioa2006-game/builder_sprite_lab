@@ -13,6 +13,7 @@ import { FarmingSystem } from "./systems/farming.js";
 import { StorageSystem } from "./systems/storage.js";
 import { CookingSystem } from "./systems/cooking.js";
 import { CombatSystem } from "./systems/combat.js";
+import { WaterSystem } from "./systems/water.js";
 import { SMALL_TALK, SMALL_TALK_FALLBACK } from "./content/smalltalk.js";
 import { DayNight } from "./game/daynight.js";
 import { BlueprintManager } from "./game/blueprints.js";
@@ -73,6 +74,7 @@ class Game {
     this.storage = new StorageSystem(this);
     this.combat = new CombatSystem(this);
     this.cooking = new CookingSystem(this);
+    this.water = new WaterSystem(this);
     this.world.onChange((x, y, z, id, prev) => this.onWorldChange(x, y, z, id, prev));
 
     this.chunks = new ChunkRenderer(this.world, this.scene);
@@ -251,6 +253,8 @@ class Game {
       );
     }
     this.rescanWorld();
+    // 過去に掘られて乾いたままの穴（旧版のセーブ）に水を満たす一回きりの補修。
+    this.water.floodAll();
     // Restore stage-dependent markers and reset active defense stages to their prep state.
     if (this.quests.stage === "DEFENSE") this.quests.setStage("PREPARE", true);
     if (this.quests.stage === "PADDY_DEFENSE") this.quests.setStage("PADDY_PREP", true);
@@ -295,6 +299,7 @@ class Game {
     if (id === B.BANNER) this.bannerEntity.pos.set(x + 0.5, y, z + 0.5);
     this.farming.onWorldChange(key, id, prev);
     this.storage.onWorldChange(key, id, prev);
+    this.water.onWorldChange(x, y, z, id, prev);
   }
 
   autosave() {
@@ -934,6 +939,7 @@ class Game {
       }
       this.farming.update(dt);
       this.cooking.update(dt);
+      this.water.update();
 
       // Monsters.
       const mctx = {
