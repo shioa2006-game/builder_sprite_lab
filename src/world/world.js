@@ -39,8 +39,8 @@ export const PLACES = {
 
 // 毎朝わき直す魚のかげ（プロップ）。水面(y=WATER_LEVEL+1)に置く。
 export const FISH_SPOTS = [
-  { x: 42, z: 84 },
-  { x: 41, z: 86 },
+  { x: 43, z: 90 },
+  { x: 45, z: 92 },
   { x: 28, z: 66 },
   { x: 34, z: 68 },
 ];
@@ -374,9 +374,9 @@ export class VoxelWorld {
     }
 
     // ため池（用水路の水源。魚も釣れる）。
-    for (let z = 82; z <= 87; z += 1) {
-      for (let x = 40; x <= 45; x += 1) {
-        if (Math.hypot(x - 42.5, z - 84.5) > 2.6) continue;
+    for (let z = 88; z <= 93; z += 1) {
+      for (let x = 41; x <= 46; x += 1) {
+        if (Math.hypot(x - 43.5, z - 90.5) > 2.6) continue;
         this.set(x, 3, z, B.WATER, true);
         this.set(x, 2, z, B.WATER, true);
       }

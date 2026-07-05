@@ -81,6 +81,19 @@ try {
   });
   await advanceToStage(page, "BUILD_KITCHEN"); // ④水が来た
   expect((await stage(page)) === "BUILD_KITCHEN", "田復旧でBUILD_KITCHENへ");
+  const kitchenSite = await page.evaluate(() => {
+    const g = window.__game;
+    const cells = [...g.blueprints.active.cells];
+    const waterCells = cells.filter((c) => g.world.get(c.x, c.y, c.z) === 5);
+    return {
+      id: g.blueprints.active?.id,
+      waterCells: waterCells.length,
+      fishOnMovedPond: [[43, 90], [45, 92]].every(([x, z]) => g.world.get(x, 3, z) === 5),
+    };
+  });
+  expect(kitchenSite.id === "kitchen", `kitchen blueprint is active (${kitchenSite.id})`);
+  expect(kitchenSite.waterCells === 0, `kitchen blueprint has no water overlap (${kitchenSite.waterCells})`);
+  expect(kitchenSite.fishOnMovedPond === true, "village fish spots remain on the moved pond");
 
   // --- 食堂とかまど -------------------------------------------------------------------
   await page.evaluate(() => {
