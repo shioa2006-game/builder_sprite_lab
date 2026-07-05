@@ -6,7 +6,7 @@
 > 完成形までの大枠の道のりは `assets/dqb3_game_plan.md`（ロードマップ）を参照してください。
 > ロードマップは基本的に書き換えず、本書で現在地と次の一歩を追跡します。
 
-最終更新: 2026-07-04
+最終更新: 2026-07-05
 
 ---
 
@@ -94,6 +94,8 @@
 | #33 | 07-05 | 不具合 | イナホの頭ずれ修正(Codexの過剰リグチューニング除去) |
 | #34 | 07-05 | 基盤 | e2eテスト並列実行でCI時間短縮 |
 | #35 | 07-05 | 不具合 | イナホの描画くずれを根治(シート框組み正規化ツール＋規約自動検査) |
+| #36 | 07-05 | 不具合 | アイテムのドロップ/拾い直しとメニューのエッジケース修正（codex） |
+| — | 07-05 | 基盤 | CIを2段化: PR必須ゲートは高速決定論サブセット(sheets+smoke, `test:ci`)のみ、重い通しは夜間cron/手動のフルスイート(test-full.yml)へ。story/chapter2をポーリング化(advanceToStage/advanceToChoice/waitForCond)しフレーク低減。原画`.src.png`を`art_src/`へ移しdist混入を解消 |
 
 > 傾向メモ: #5〜#16 は「MVPを実プレイして出た不具合」の連続修正フェーズ。
 > 特に **「葉(LEAVES)を solid ゆえ地面と誤認する」** バグ系統（影/設計図/配置）と、
@@ -214,8 +216,12 @@
   左にずれ4列目が境界を越えていたこと）。
 - **崩れたら `node tools/normalize_sheet.mjs <in.png> <out.png>` で補正**する（各セルの絵を
   検出し、中心をセル中央・下端を基準帯へ平行移動。絵の色形大きさは不変なので原画の再作成不要）。
-  運用: 手描きの原画は `*_body_8dir.src.png` として保存し、ツールで `*_body_8dir.png`（ゲーム
-  読込用）を生成する（主人公 `player_image.png`→`player_body_8dir.png` と同じ源泉/成果物方式）。
+  運用: 手描きの原画は `art_src/*_body_8dir.src.png` として保存し、ツールで
+  `assets/humanoids/*_body_8dir.png`（ゲーム読込用）を生成する（主人公
+  `player_image.png`→`player_body_8dir.png` と同じ源泉/成果物方式）。
+  **原画を `assets/` 配下に置かないこと**：`src/entities/villagers.js` の動的URL glob
+  （`new URL(\`.../${file}\`, import.meta.url)`）がディレクトリごと `dist` に取り込むため、
+  `.src.png` を `assets/humanoids/` に置くと本番バンドルに混入する（実測 122kB の無駄）。
 - **自動検査**: `tests/e2e/sheets.test.mjs`（CIで自動実行）が全 `*_body_8dir.png` の
   「セル境界はみ出し無し」を**ハード検査**（違反でPR赤）、「中心ズレ」を警告表示する。
   今後 Codex や新キャラで規約外シートが入っても PR の時点で気づける。

@@ -1,0 +1,31 @@
+name: e2e tests (full)
+
+# フルの e2e 回帰スイート（story/chapter2 含む全テスト）。ゲーム内時間に依存する重い通しは
+# ソフトウェアレンダリングのマシン負荷でフレークしやすく PR ゲートには不向きなため、
+# ここで夜間の定期実行と手動実行だけで回す。PR のマージはブロックしない。
+#
+#   - schedule: 毎日 18:00 UTC（≒ 翌 03:00 JST）に自動実行
+#   - workflow_dispatch: Actions 画面の "Run workflow" ボタンから手動実行
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # ubuntu ランナー同梱の Chrome を使う（tests/helpers.mjs が自動検出）。
+      # 夜間/手動は時間的余裕があるので直列実行（TEST_CONCURRENCY=1）で回す。
+      # 並列にすると重い通し（story/chapter2）が同時実行され、ソフトレンダリングの
+      # ゲーム内時間が負荷で大きく遅れてフレークの原因になるため、確実性を優先する。
+      - run: npm run test:e2e
+        env:
+          TEST_CONCURRENCY: 1

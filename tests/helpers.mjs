@@ -78,3 +78,78 @@ export function expect(cond, message) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ヘッドレスのソフトウェアレンダリングはゲーム内時間が実時間より遅く進む。
+// 固定 sleep で状態変化を待つとマシン負荷でフレークするので、条件をポーリングする。
+// fn は page.evaluate 内で評価される関数（真値になるまで待つ）。arg は fn に渡す
+// シリアライズ可能な引数（クロージャは Playwright で捕捉されないため引数で渡す）。
+export async function waitForCond(page, fn, arg, { timeout = 20000, interval = 150, label = "condition" } = {}) {
+  const start = Date.now();
+  for (;;) {
+    let val;
+    try { val = await page.evaluate(fn, arg); } catch { val = false; }
+    if (val) return val;
+    if (Date.now() - start > timeout) {
+      throw new Error(`TIMEOUT (${timeout}ms) waiting for: ${label}`);
+    }
+    await sleep(interval);
+  }
+}
+
+// クエストが指定ステージに到達するまでポーリングで待つ。
+export async function waitForStage(page, target, opts = {}) {
+  const targets = Array.isArray(target) ? target : [target];
+  return waitForCond(
+    page,
+    (t) => t.includes(window.__game.quests.stage),
+    targets,
+    { label: `stage=${targets.join("|")}`, ...opts },
+  );
+}
+
+// 選択肢パネル（.choice-panel button）が出るまで、開いていればダイアログを進めて待つ。
+// 会話の行数やソフトレンダリングの遅さに依存せず、固定 dlg(page, n) のようにレースしない。
+export async function advanceToChoice(page, { timeout = 20000, interval = 150 } = {}) {
+  const start = Date.now();
+  for (;;) {
+    const st = await page.evaluate(() => ({
+      hasChoice: !!document.querySelector(".choice-panel button"),
+      dlgOpen: window.__game.ui.dialogue.open,
+    }));
+    if (st.hasChoice) return;
+    if (st.dlgOpen) {
+      await page.keyboard.press("Enter");
+      await sleep(110);
+    } else {
+      await sleep(interval);
+    }
+    if (Date.now() - start > timeout) {
+      throw new Error(`TIMEOUT (${timeout}ms) waiting for .choice-panel button`);
+    }
+  }
+}
+
+// 指定ステージへ到達するまで、開いていればダイアログを進めつつポーリングで待つ。
+// ステージ遷移とダイアログ表示の前後関係（先に遷移 / ダイアログ閉で遷移）に依存せず、
+// ソフトレンダリングでゲーム内時間が遅くても固定 sleep のようにレースしない。
+// 選択肢パネル（.choice-panel）が絡む節では使わないこと（自動で送ると誤選択になる）。
+export async function advanceToStage(page, target, { timeout = 30000, interval = 150 } = {}) {
+  const targets = Array.isArray(target) ? target : [target];
+  const start = Date.now();
+  for (;;) {
+    const st = await page.evaluate(() => ({
+      stage: window.__game.quests.stage,
+      dlgOpen: window.__game.ui.dialogue.open,
+    }));
+    if (targets.includes(st.stage)) return st.stage;
+    if (st.dlgOpen) {
+      await page.keyboard.press("Enter");
+      await sleep(110);
+    } else {
+      await sleep(interval);
+    }
+    if (Date.now() - start > timeout) {
+      throw new Error(`TIMEOUT (${timeout}ms) waiting for stage=${targets.join("|")} (now: ${st.stage})`);
+    }
+  }
+}

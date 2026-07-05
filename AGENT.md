@@ -13,11 +13,26 @@
 ## 回帰テスト（必ず使う）
 
 `tests/` に公式の e2e 回帰テストがある。**コード変更後は必ず実行**し、PASS を確認してから
-コミットする（PR には GitHub Actions の `e2e tests` も走る）。
+コミットする。
 
 ```bash
 npm run test:e2e   # build + 全テスト（Chrome/Chromium を自動検出。無ければ PW_CHROMIUM_PATH で指定）
+npm run test:ci    # build + 高速サブセットのみ（sheets + smoke）。PR 必須ゲートと同じ内容
 ```
+
+### CI は2段構え
+
+ソフトウェアレンダリングのヘッドレスはゲーム内時間が実時間より遅く、重い通し
+（story/chapter2 等）はランナー負荷でフレークしやすい。そこで CI を2段に分けている:
+
+- **`.github/workflows/test.yml`（e2e tests (fast)）** … PR 必須ゲート。`npm run test:ci` で
+  ビルド健全性＋スプライト框組み（sheets）＋起動スモーク（smoke）だけを高速・決定論で確認。
+  マージのブロックはここだけ。数十秒で終わる。
+- **`.github/workflows/test-full.yml`（e2e tests (full)）** … 夜間（毎日 18:00 UTC の cron）と
+  手動（Actions の "Run workflow"）で `npm run test:e2e`（全テスト）を回す。PR はブロックしない。
+
+新機能の重い通しテストは従来どおり `tests/e2e/*.test.mjs` に足す（フルスイートで回る）。
+PR 段階で必ず守りたい不変条件だけ、`tests/run.mjs` の `FAST` セット（sheets/smoke）へ寄せる。
 
 - `tests/e2e/story.test.mjs` … 第1章ストーリー全体の通し回帰
 - `tests/e2e/blueprint.test.mjs` … 設計図オートスナップ/破壊優先/障害物
@@ -25,9 +40,12 @@ npm run test:e2e   # build + 全テスト（Chrome/Chromium を自動検出。�
 - `tests/e2e/jobs.test.mjs` … 職業の書（進捗/復活/セーブ保持/旧セーブ互換）
 - `tests/e2e/worldversion.test.mjs` … ワールド生成バージョンの記録と不一致時の警告
 - `tests/e2e/chapter2.test.mjs` … 第2章の通し回帰（橋・見えない壁・料理・田んぼ防衛）
+- `tests/e2e/smoke.test.mjs` … 起動スモーク（サブシステム/ワールド寸法/ニューゲーム、PR 必須ゲート）
 - 新しい機能・不具合修正には、対応するテストをここに追加する
 - 注意: ヘッドレスはソフトウェアレンダリングでゲーム内時間が実時間より遅く進む。
-  テストでは固定 sleep でなく**ポーリング**で状態変化を待つこと
+  テストでは固定 sleep でなく**ポーリング**で状態変化を待つこと。
+  `tests/helpers.mjs` の `advanceToStage`（ダイアログを進めつつステージ到達を待つ）/
+  `waitForStage` / `waitForCond` を使う（固定 `waitForTimeout`＋即 assert はフレークの元）
 
 ## ブラウザ確認のルール
 
@@ -86,10 +104,11 @@ node tools/keygreen.mjs
 切れ事例）。新しい `*_body_8dir.png` を入れる/崩れたら、正規化ツールで補正する:
 
 ```powershell
-node tools/normalize_sheet.mjs assets/humanoids/<name>_body_8dir.src.png assets/humanoids/<name>_body_8dir.png
+node tools/normalize_sheet.mjs art_src/<name>_body_8dir.src.png assets/humanoids/<name>_body_8dir.png
 ```
 
-- 手描きの原画は `*_body_8dir.src.png`、ゲーム読込用は `*_body_8dir.png`（ツールの出力）。
+- 手描きの原画は `art_src/*_body_8dir.src.png`、ゲーム読込用は `assets/humanoids/*_body_8dir.png`（ツールの出力）。
+  原画を `assets/` 配下に置かないこと（Vite の動的URL glob で `dist` に混入する）。
 - `tests/e2e/sheets.test.mjs`（`npm run test:e2e` / CI）が「セル境界はみ出し無し」を自動検査。
   規約外シートを入れると PR が赤くなる。**リグ側に方向別 artCenters 等の個別チューニングを
   足して回避しないこと**（頭と胴で別中心になり首折れの原因になる。Codex #30 の失敗例）。

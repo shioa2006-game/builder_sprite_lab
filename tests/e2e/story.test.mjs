@@ -4,7 +4,7 @@
 // 進行の早送りはデバッグフック(window.__game)を使うが、判定は必ずゲーム側の
 // 正規のイベント経路(onCrafted/onBlockPlaced/世界変更コールバック等)を通す。
 
-import { launchBrowser, openGame, newGame, dlg, stage, expect } from "../helpers.mjs";
+import { launchBrowser, openGame, newGame, dlg, stage, expect, advanceToStage, advanceToChoice, waitForStage, waitForCond } from "../helpers.mjs";
 
 const errors = [];
 const browser = await launchBrowser();
@@ -23,8 +23,7 @@ try {
     g.inventory.add("straw", 40);
     g.inventory.add("copper", 6);
   });
-  await page.waitForTimeout(400);
-  await dlg(page);
+  await advanceToStage(page, "CRAFT_BENCH");
   expect((await stage(page)) === "CRAFT_BENCH", "木材5でCRAFT_BENCHへ");
 
   await page.evaluate(() => {
@@ -39,8 +38,7 @@ try {
     g.world.set(px, g.world.groundY(px, pz), pz, 17); // B.WORKBENCH
     g.quests.onBlockPlaced("workbench");
   });
-  await page.waitForTimeout(300);
-  await dlg(page);
+  await advanceToStage(page, "BUILD_HUT");
   expect((await stage(page)) === "BUILD_HUT", "作業台設置でBUILD_HUTへ");
 
   // --- 小屋 → ピノ/ミナ加入 ----------------------------------------------------
@@ -48,8 +46,7 @@ try {
     const g = window.__game;
     for (const c of [...g.blueprints.active.cells]) g.world.set(c.x, c.y, c.z, c.block);
   });
-  await page.waitForTimeout(400);
-  await dlg(page);
+  await advanceToStage(page, "MEET_MINA");
   expect((await stage(page)) === "MEET_MINA", "小屋完成でMEET_MINAへ");
   const roster1 = await page.evaluate(() => window.__game.villagers.map((v) => v.id));
   expect(roster1.includes("pino") && roster1.includes("mina"), `ピノとミナが加入 (${roster1})`);
@@ -62,16 +59,14 @@ try {
   });
   await page.waitForTimeout(200);
   await page.keyboard.press("f");
-  await page.waitForTimeout(300);
-  await dlg(page);
+  await advanceToStage(page, "BUILD_FARM");
   expect((await stage(page)) === "BUILD_FARM", "ミナ会話でBUILD_FARMへ");
 
   await page.evaluate(() => {
     const g = window.__game;
     for (const c of [...g.blueprints.active.cells]) g.world.set(c.x, c.y, c.z, c.block);
   });
-  await page.waitForTimeout(400);
-  await dlg(page);
+  await advanceToStage(page, "FARMING");
   expect((await stage(page)) === "FARMING", "畑完成でFARMINGへ");
   const seeds = await page.evaluate(() => window.__game.inventory.count("seed"));
   expect(seeds === 10, `種もみを10個入手 (${seeds})`);
@@ -106,8 +101,7 @@ try {
     }
     g.quests.counters.planted = n;
   });
-  await page.waitForTimeout(400);
-  await dlg(page);
+  await advanceToStage(page, "HARVEST");
   expect((await stage(page)) === "HARVEST", "8株植えてHARVESTへ");
 
   // --- 収穫 → 農民の書復活 → ゴンタ加入 -----------------------------------------
@@ -127,11 +121,15 @@ try {
       }
     }
   });
-  await page.waitForTimeout(500);
-  const harvested = await page.evaluate(() => window.__game.quests.counters.harvested);
+  const harvested = await waitForCond(
+    page,
+    () => (window.__game.quests.counters.harvested >= 8 ? window.__game.quests.counters.harvested : 0),
+    undefined,
+    { label: "harvested>=8", timeout: 8000 },
+  );
   expect(harvested >= 8, `8株収穫 (${harvested})`);
-  await page.waitForTimeout(4000); // 書の復活演出
-  await dlg(page);
+  // 書の復活演出（数秒）→ PREPARE。固定待ちでなくステージ到達を待つ。
+  await advanceToStage(page, "PREPARE", { timeout: 30000 });
   expect((await stage(page)) === "PREPARE", "農民の書復活でPREPAREへ");
   const roster2 = await page.evaluate(() => window.__game.villagers.map((v) => v.id));
   expect(roster2.includes("gonta"), `ゴンタが加入 (${roster2})`);
@@ -165,20 +163,19 @@ try {
     g.player.pos.set(gonta.pos.x + 1, gonta.pos.y, gonta.pos.z);
   });
   await page.keyboard.press("f");
-  await page.waitForTimeout(300);
-  await dlg(page, 6);
-  await page.waitForTimeout(300);
+  await advanceToChoice(page); // 会話を進めて選択肢が出るまで待つ
   await page.click(".choice-panel button");
-  await page.waitForTimeout(1000);
+  await waitForStage(page, "DEFENSE", { timeout: 15000 });
   expect((await stage(page)) === "DEFENSE", "防衛戦開始でDEFENSEへ");
   expect(await page.evaluate(() => window.__game.defense.active), "defense.active が true");
   // ヘッドレス(ソフトレンダリング)ではゲーム内時間が実時間より遅く進むため、
   // 固定待ちではなく湧きをポーリングで待つ。
-  let raiders = 0;
-  for (let i = 0; i < 30 && raiders === 0; i += 1) {
-    await page.waitForTimeout(500);
-    raiders = await page.evaluate(() => window.__game.monsters.count(true));
-  }
+  const raiders = await waitForCond(
+    page,
+    () => window.__game.monsters.count(true),
+    undefined,
+    { label: "第1波の湧き", timeout: 20000, interval: 400 },
+  );
   expect(raiders > 0, `第1波が湧く (${raiders}体)`);
 
   for (let round = 0; round < 80; round += 1) {
@@ -190,8 +187,7 @@ try {
     if (!st) break;
     await page.waitForTimeout(700);
   }
-  await page.waitForTimeout(800);
-  await dlg(page);
+  await advanceToStage(page, "BUILD_SHRINE");
   expect((await stage(page)) === "BUILD_SHRINE", "防衛勝利でBUILD_SHRINEへ");
   const roster3 = await page.evaluate(() => window.__game.villagers.map((v) => v.id));
   expect(roster3.includes("jinbei"), `ジンベエが加入 (${roster3})`);
@@ -201,24 +197,36 @@ try {
     const g = window.__game;
     for (const c of [...g.blueprints.active.cells]) g.world.set(c.x, c.y, c.z, c.block);
   });
-  await page.waitForTimeout(400);
-  await dlg(page, 20);
+  await advanceToStage(page, "SHRINE_DONE");
   expect((await stage(page)) === "SHRINE_DONE", "社完成でSHRINE_DONEへ");
 
   await page.evaluate(() => window.__game.quests.onAltarPrayed());
   await page.waitForTimeout(300);
   await dlg(page, 20);
-  await page.waitForTimeout(4500);
-  await page.evaluate(() => document.querySelector(".ending")?.click());
-  await page.waitForTimeout(800);
+  // エンディング演出はクリック用リスナが 4秒後に付く（ui.playEnding の setTimeout）。
+  // 早すぎるクリックは無視されるので、POSTGAME になるまでクリックし続ける。
+  await waitForCond(
+    page,
+    () => {
+      if (window.__game.quests.stage === "POSTGAME") return true;
+      document.querySelector(".ending")?.click();
+      return false;
+    },
+    undefined,
+    { label: "エンディング→POSTGAME", timeout: 15000, interval: 500 },
+  );
   expect((await stage(page)) === "POSTGAME", "エンディング後はPOSTGAME");
 
   // --- 夜間の常時スポーン ----------------------------------------------------------
   await page.evaluate(() => {
     window.__game.daynight.hour = 21;
   });
-  await page.waitForTimeout(6000);
-  const night = await page.evaluate(() => window.__game.monsters.monsters.length);
+  const night = await waitForCond(
+    page,
+    () => window.__game.monsters.monsters.length,
+    undefined,
+    { label: "夜間スポーン", timeout: 20000, interval: 400 },
+  );
   expect(night > 0, `夜間モンスターが湧く (${night}体)`);
 
   expect(errors.length === 0, `コンソールエラーゼロ (${JSON.stringify(errors.slice(0, 5))})`);
