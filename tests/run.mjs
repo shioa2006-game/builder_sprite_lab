@@ -1,13 +1,20 @@
 // e2e テストランナー。
 // 1. dist/ を vite preview で配信（npm run test:e2e が事前に build する）
-// 2. tests/e2e/*.test.mjs を順番に子プロセスで実行
+// 2. tests/e2e/*.test.mjs を並列実行（各テストは独立: 自前ブラウザ＋localStorage
+//    クリア、プレビューは静的配信なので同時アクセスして安全）
 // 3. 失敗が1つでもあれば非0で終了
 //
 // 使い方:  npm run test:e2e
+//   TEST_CONCURRENCY=N で同時実行数を指定。
+//   ソフトウェアGLでCPU律速なうえ、テストはゲーム内時間の進みに依存するため、
+//   同時実行を増やしすぎると各テストが遅くなり固定待ちがレースして不安定になる。
+//   実測: 4コアで3並列は story がフレーキー化。2並列は安定して約35%短縮。
+//   よって既定は2（2コア機では自動的に1=直列）に抑える。
 // ブラウザ解決は tests/helpers.mjs 参照（PW_CHROMIUM_PATH で明示指定可能）。
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +22,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.TEST_PORT ?? 4174);
 const BASE_URL = `http://localhost:${PORT}/builder_sprite_lab/`;
 const TEST_TIMEOUT_MS = 240_000;
+const CONCURRENCY = Math.max(
+  1,
+  Number(process.env.TEST_CONCURRENCY) || Math.min(2, (os.cpus()?.length ?? 2) - 1),
+);
+
+// 実行時間の目安（長いものから投入して待ち時間を最小化）。未知は中間値。
+const WEIGHT = { "story.test.mjs": 65, "chapter2.test.mjs": 60, "jobs.test.mjs": 25, "worldversion.test.mjs": 23, "saveload.test.mjs": 17, "water.test.mjs": 11, "blueprint.test.mjs": 9 };
 
 if (!fs.existsSync(path.join(ROOT, "dist", "index.html"))) {
   console.error("dist/ がありません。先に `npm run build` を実行してください（npm run test:e2e は自動で行います）。");
@@ -45,21 +59,29 @@ async function waitForServer() {
   throw new Error(`preview サーバーが起動しません (${BASE_URL})`);
 }
 
-// --- run test files sequentially --------------------------------------------------
+// 1ファイルを子プロセスで実行。出力はまとめて捕捉し、完了時に一括表示する
+// （並列でも各テストのログが混ざらないようにするため）。
 function runTest(file) {
+  const name = path.basename(file);
+  const started = Date.now();
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [file], {
       cwd: ROOT,
-      stdio: "inherit",
+      stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, BASE_URL },
     });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
     const timer = setTimeout(() => {
-      console.error(`  timeout (${TEST_TIMEOUT_MS / 1000}s) - ${path.basename(file)}`);
+      out += `  timeout (${TEST_TIMEOUT_MS / 1000}s)\n`;
       child.kill();
     }, TEST_TIMEOUT_MS);
     child.on("exit", (code) => {
       clearTimeout(timer);
-      resolve(code === 0);
+      const sec = ((Date.now() - started) / 1000).toFixed(1);
+      console.log(`\n=== ${name} (${sec}s) ===\n${out.trimEnd()}`);
+      resolve({ name, ok: code === 0, sec });
     });
   });
 }
@@ -67,20 +89,26 @@ function runTest(file) {
 try {
   await waitForServer();
   const dir = path.join(ROOT, "tests", "e2e");
-  const files = fs
+  const queue = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith(".test.mjs"))
-    .sort()
+    .sort((a, b) => (WEIGHT[b] ?? 30) - (WEIGHT[a] ?? 30)) // 長いものを先に
     .map((f) => path.join(dir, f));
 
-  const results = [];
-  for (const file of files) {
-    console.log(`\n=== ${path.basename(file)} ===`);
-    const started = Date.now();
-    const ok = await runTest(file);
-    results.push({ name: path.basename(file), ok, sec: ((Date.now() - started) / 1000).toFixed(1) });
-  }
+  console.log(`e2e: ${queue.length} 本を同時実行数 ${CONCURRENCY} で実行`);
 
+  // 同時実行数を CONCURRENCY に制限するワーカープール。
+  const results = [];
+  let next = 0;
+  async function worker() {
+    while (next < queue.length) {
+      const file = queue[next++];
+      results.push(await runTest(file));
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+
+  results.sort((a, b) => a.name.localeCompare(b.name));
   console.log("\n--- 結果 ---");
   for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}  (${r.sec}s)`);
   const failed = results.filter((r) => !r.ok).length;
