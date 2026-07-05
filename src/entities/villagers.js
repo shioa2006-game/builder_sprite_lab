@@ -43,6 +43,20 @@ export const VILLAGER_DEFS = {
     title: "料理見習い",
     sheet: HUMANOIDS("cook_body_8dir.png"),
     colors: { sleeve: 0xf2e6d0, hand: 0xeec39a, pants: 0x8a4a2a, boot: 0x5a3a24, headBack: 0x1c1a18, bodyBack: 0xb5832e },
+    rig: {
+      armSep: 0.105,
+      legSep: 0.055,
+      artCenters: {
+        front: { head: 0.59, body: 0.59 },
+        front_left: { head: 0.488, body: 0.453 },
+        left: { head: 0.57, body: 0.375 },
+        back_left: { head: 0.34, body: 0.25 },
+        back: { head: 0.582, body: 0.578 },
+        back_right: { head: 0.402, body: 0.426 },
+        right: { head: 0.547, body: 0.359 },
+        front_right: { head: 0.34, body: 0.258 },
+      },
+    },
     fighter: false,
   },
 };
@@ -76,7 +90,7 @@ export class Villager extends Entity {
     this.hp = 16;
     this.pos.set(x, y, z);
     this.home = new THREE.Vector3(x, y, z);
-    this.rig = new HumanoidRig({ sheetUrl: this.def.sheet, colors: this.def.colors });
+    this.rig = new HumanoidRig({ sheetUrl: this.def.sheet, colors: this.def.colors, tuning: this.def.rig });
     this.root = new THREE.Group();
     this.root.add(this.rig.group);
     this.root.position.copy(this.pos);

@@ -310,9 +310,10 @@ const tmpQuat = new THREE.Quaternion();
 const tmpQuat2 = new THREE.Quaternion();
 
 export class HumanoidRig {
-  constructor({ sheetUrl, colors, scale = 1 }) {
+  constructor({ sheetUrl, colors, scale = 1, tuning = {} }) {
     this.colors = colors;
     this.scale = scale;
+    this.tuning = tuning;
     const shared = loadSheet(sheetUrl);
     this.headTexture = shared.clone();
     this.headTexture.needsUpdate = true;
@@ -430,11 +431,21 @@ export class HumanoidRig {
     }
   }
 
+  artCenter(part, direction, halfWidth) {
+    const centers = this.tuning.artCenters?.[direction];
+    const raw = typeof centers === "number"
+      ? centers
+      : (centers?.[part] ?? this.tuning.artCenter ?? ART_CENTER);
+    return Math.max(halfWidth, Math.min(1 - halfWidth, raw));
+  }
+
   setDirection(direction) {
     this.direction = direction;
     const frame = DIRECTIONS[direction];
-    setCellWindow(this.headTexture, frame, ART_CENTER - HEAD_HALF_U, ART_CENTER + HEAD_HALF_U, HEAD_V.v0, HEAD_V.v1);
-    setCellWindow(this.bodyTexture, frame, ART_CENTER - BODY_HALF_U, ART_CENTER + BODY_HALF_U, BODY_V.v0, BODY_V.v1);
+    const headCenter = this.artCenter("head", direction, HEAD_HALF_U);
+    const bodyCenter = this.artCenter("body", direction, BODY_HALF_U);
+    setCellWindow(this.headTexture, frame, headCenter - HEAD_HALF_U, headCenter + HEAD_HALF_U, HEAD_V.v0, HEAD_V.v1);
+    setCellWindow(this.bodyTexture, frame, bodyCenter - BODY_HALF_U, bodyCenter + BODY_HALF_U, BODY_V.v0, BODY_V.v1);
     this.setLimbLayout(direction);
     this.updateToolMount();
   }
@@ -448,11 +459,14 @@ export class HumanoidRig {
   setLimbLayout(direction) {
     const [fx, fz] = FACING[direction];
     const sx = fz;
-    const sz = -fx * LIMB_DEPTH_SCALE;
-    this.leftLeg.position.set(-sx * LEG_SEP, HIP_Y + LEG_LIFT, -sz * LEG_SEP);
-    this.rightLeg.position.set(sx * LEG_SEP, HIP_Y + LEG_LIFT, sz * LEG_SEP);
-    this.leftArm.position.set(-sx * ARM_SEP, SHOULDER_Y, -sz * ARM_SEP);
-    this.rightArm.position.set(sx * ARM_SEP, SHOULDER_Y, sz * ARM_SEP);
+    const limbDepthScale = this.tuning.limbDepthScale ?? LIMB_DEPTH_SCALE;
+    const legSep = this.tuning.legSep ?? LEG_SEP;
+    const armSep = this.tuning.armSep ?? ARM_SEP;
+    const sz = -fx * limbDepthScale;
+    this.leftLeg.position.set(-sx * legSep, HIP_Y + LEG_LIFT, -sz * legSep);
+    this.rightLeg.position.set(sx * legSep, HIP_Y + LEG_LIFT, sz * legSep);
+    this.leftArm.position.set(-sx * armSep, SHOULDER_Y, -sz * armSep);
+    this.rightArm.position.set(sx * armSep, SHOULDER_Y, sz * armSep);
     const screenSide = Math.sign(sx);
     this.leftArm.userData.tiltGroup.rotation.z = -screenSide * ARM_REST_TILT;
     this.rightArm.userData.tiltGroup.rotation.z = screenSide * ARM_REST_TILT;
