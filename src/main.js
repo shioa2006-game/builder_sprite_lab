@@ -251,12 +251,10 @@ class Game {
       );
     }
     this.rescanWorld();
-    // Restore stage-dependent markers.
-    if (this.quests.stage === "MEET_MINA") this.villager("mina")?.marker && (this.villager("mina").marker.visible = true);
-    if (this.quests.stage === "PREPARE") this.villager("gonta")?.marker && (this.villager("gonta").marker.visible = true);
+    // Restore stage-dependent markers and reset active defense stages to their prep state.
     if (this.quests.stage === "DEFENSE") this.quests.setStage("PREPARE", true);
     if (this.quests.stage === "PADDY_DEFENSE") this.quests.setStage("PADDY_PREP", true);
-    if (this.quests.stage === "PADDY_PREP") this.villager("gonta")?.marker && (this.villager("gonta").marker.visible = true);
+    this.updateQuestMarkers();
     // 旧セーブ(第2章実装前)が POSTGAME のまま読み込まれた場合も「翌朝」に
     // 第2章が始まるように、社に祈った日を過去日として補完する。
     if (this.quests.stage === "POSTGAME" && this.quests.flags.postgameDay == null) {
@@ -307,7 +305,30 @@ class Game {
   // --- quest facade ------------------------------------------------------------------
 
   onStageChanged() {
+    this.updateQuestMarkers();
     this.autosaveTimer = Math.min(this.autosaveTimer, 2);
+  }
+
+  setVillagerMarker(id, visible) {
+    const v = this.villager(id);
+    if (v?.marker) v.marker.visible = visible;
+  }
+
+  updateQuestMarkers() {
+    for (const v of this.villagers) {
+      if (v.marker) v.marker.visible = false;
+    }
+    switch (this.quests.stage) {
+      case "MEET_MINA":
+        this.setVillagerMarker("mina", true);
+        break;
+      case "PREPARE":
+      case "PADDY_PREP":
+        this.setVillagerMarker("gonta", true);
+        break;
+      default:
+        break;
+    }
   }
 
   spawnVillager(id, x, z, y = null) {

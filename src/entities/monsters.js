@@ -41,8 +41,8 @@ export const MONSTER_TYPES = {
     // 速い・弱い・群れる地上ザコ。昼、田を食い荒らす。
     name: "おおねずみ",
     sheets: [RAT_A, RAT_B],
-    hp: 4, atk: 2, scale: 0.8, flying: false, aggro: 8, speed: 3.6,
-    drops: [["hide", 1, 1], ["rice", 0, 1]],
+    hp: 4, atk: 2, scale: 0.9, flying: false, aggro: 8, speed: 3.6,
+    drops: [["hide", 1, 1], ["seed", 0, 1]],
     tint: 0xffffff,
   },
   dorotabo: {

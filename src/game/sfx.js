@@ -2,6 +2,7 @@
 
 let ctx = null;
 let muted = false;
+const MASTER_VOLUME = 1.45;
 
 function ac() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -18,7 +19,7 @@ function tone(freq, dur = 0.12, type = "square", vol = 0.05, slide = 0) {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, a.currentTime);
     if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), a.currentTime + dur);
-    gain.gain.setValueAtTime(vol, a.currentTime);
+    gain.gain.setValueAtTime(vol * MASTER_VOLUME, a.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
     osc.connect(gain).connect(a.destination);
     osc.start();
@@ -41,7 +42,7 @@ function noise(dur = 0.1, vol = 0.05, freq = 800) {
     filter.type = "lowpass";
     filter.frequency.value = freq;
     const gain = a.createGain();
-    gain.gain.setValueAtTime(vol, a.currentTime);
+    gain.gain.setValueAtTime(vol * MASTER_VOLUME, a.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
     src.connect(filter).connect(gain).connect(a.destination);
     src.start();
