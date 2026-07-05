@@ -79,6 +79,21 @@ npm.cmd install pngjs --no-save
 node tools/keygreen.mjs
 ```
 
+### 8方向シートの框組み（重要）
+
+リグは各セル中央（u≈0.494）にキャラ絵がある前提で固定窓を切り出す。手描きシートの
+絵がセル境界をはみ出すと固定窓が誤ピクセルを拾い**描画が崩れる**（イナホの頭ずれ・帽子
+切れ事例）。新しい `*_body_8dir.png` を入れる/崩れたら、正規化ツールで補正する:
+
+```powershell
+node tools/normalize_sheet.mjs assets/humanoids/<name>_body_8dir.src.png assets/humanoids/<name>_body_8dir.png
+```
+
+- 手描きの原画は `*_body_8dir.src.png`、ゲーム読込用は `*_body_8dir.png`（ツールの出力）。
+- `tests/e2e/sheets.test.mjs`（`npm run test:e2e` / CI）が「セル境界はみ出し無し」を自動検査。
+  規約外シートを入れると PR が赤くなる。**リグ側に方向別 artCenters 等の個別チューニングを
+  足して回避しないこと**（頭と胴で別中心になり首折れの原因になる。Codex #30 の失敗例）。
+
 ## 作業方針
 
 - 確認に時間を使いすぎない。Preview がすぐ使えない場合は数値検証・実装・設計・ユーザー確認に戻る。
