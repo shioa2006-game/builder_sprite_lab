@@ -253,7 +253,7 @@ export class Monster extends Entity {
       }
     }
     this.hitWall = false;
-    this.moveWithCollision(ctx.world, dt);
+    this.moveWithCollision(ctx.world, dt, this.inWater ? 1.05 : 0);
     if (this.hitWall) this.stuckTime += dt;
     else this.stuckTime = Math.max(0, this.stuckTime - dt * 2);
     // Squash & stretch with the hop.
@@ -293,7 +293,7 @@ export class Monster extends Entity {
       this.vel.y += (cruiseY - this.pos.y) * 3 * dt - this.vel.y * 2 * dt;
     }
     this.hitWall = false;
-    this.moveWithCollision(ctx.world, dt);
+    this.moveWithCollision(ctx.world, dt, this.inWater ? 1.05 : 0);
     if (this.hitWall) {
       this.stuckTime += dt;
       this.vel.y = Math.max(this.vel.y, 2.2);
