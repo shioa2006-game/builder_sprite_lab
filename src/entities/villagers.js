@@ -255,7 +255,7 @@ export class Villager extends Entity {
 
     this.vel.y += GRAVITY * dt;
     this.hitWall = false;
-    this.moveWithCollision(ctx.world, dt);
+    this.moveWithCollision(ctx.world, dt, this.inWater ? 1.05 : 0);
     if (this.hitWall && this.onGround) this.vel.y = 7.2;
 
     this.rootSync(ctx);
