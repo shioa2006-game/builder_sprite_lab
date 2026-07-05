@@ -236,12 +236,24 @@ const BUILDERS = {
   },
   [B.FISH_SPOT]() {
     const g = new THREE.Group();
+    const tileMat = new THREE.MeshBasicMaterial({
+      color: 0x4a8cdd,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const tile = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), tileMat);
+    tile.rotation.x = -Math.PI / 2;
+    tile.position.y = 0.01;
+    g.add(tile);
+
     // 水面の波紋と背びれ。sway で揺らす。
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.55 });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.55, depthWrite: false });
     for (const r of [0.18, 0.32]) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.04, 20), ringMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.03;
+      ring.position.y = 0.035;
       g.add(ring);
     }
     const fin = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 4), MAT.steel);
