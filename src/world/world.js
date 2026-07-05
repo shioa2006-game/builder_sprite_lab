@@ -210,6 +210,31 @@ export class VoxelWorld {
     this.pristine = this.data.slice();
   }
 
+  applySteppedShallows(heights, z0, z1) {
+    const { W } = WORLD;
+    const originalHeights = new Int16Array(heights);
+    const idxOf = (x, z) => (z - z0) * W + x;
+    for (let z = z0; z < z1; z += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const idx = idxOf(x, z);
+        if (originalHeights[idx] > WORLD.WATER_LEVEL) continue;
+        let shoreDist = Infinity;
+        for (let dz = -2; dz <= 2; dz += 1) {
+          for (let dx = -2; dx <= 2; dx += 1) {
+            if (dx === 0 && dz === 0) continue;
+            const nx = x + dx;
+            const nz = z + dz;
+            if (nx < 0 || nx >= W || nz < z0 || nz >= z1) continue;
+            const n = originalHeights[idxOf(nx, nz)];
+            if (n <= WORLD.WATER_LEVEL) continue;
+            shoreDist = Math.min(shoreDist, Math.max(Math.abs(dx), Math.abs(dz)));
+          }
+        }
+        if (shoreDist === 1) heights[idx] = Math.max(heights[idx], WORLD.WATER_LEVEL);
+        else if (shoreDist === 2) heights[idx] = Math.max(heights[idx], WORLD.WATER_LEVEL - 1);
+      }
+    }
+  }
   generateNorthIsland(rand) {
     const { W, H } = WORLD;
     const D = WORLD.NORTH_D;
@@ -261,6 +286,8 @@ export class VoxelWorld {
         heights[z * W + x] = hh;
       }
     }
+
+    this.applySteppedShallows(heights, 0, D);
 
     for (let z = 0; z < D; z += 1) {
       for (let x = 0; x < W; x += 1) {
@@ -352,30 +379,7 @@ export class VoxelWorld {
         heights[(z - D0) * W + x] = hh;
       }
     }
-
-    // Add a stepped sandy shallows around the south island so entities can leave
-    // the water from any shoreline instead of hitting a vertical bank.
-    const originalHeights = new Int16Array(heights);
-    for (let z = D0; z < D1; z += 1) {
-      for (let x = 0; x < W; x += 1) {
-        const idx = (z - D0) * W + x;
-        if (originalHeights[idx] > WORLD.WATER_LEVEL) continue;
-        let shoreDist = Infinity;
-        for (let dz = -2; dz <= 2; dz += 1) {
-          for (let dx = -2; dx <= 2; dx += 1) {
-            if (dx === 0 && dz === 0) continue;
-            const nx = x + dx;
-            const nz = z + dz;
-            if (nx < 0 || nx >= W || nz < D0 || nz >= D1) continue;
-            const n = originalHeights[(nz - D0) * W + nx];
-            if (n <= WORLD.WATER_LEVEL) continue;
-            shoreDist = Math.min(shoreDist, Math.max(Math.abs(dx), Math.abs(dz)));
-          }
-        }
-        if (shoreDist === 1) heights[idx] = Math.max(heights[idx], WORLD.WATER_LEVEL);
-        else if (shoreDist === 2) heights[idx] = Math.max(heights[idx], WORLD.WATER_LEVEL - 1);
-      }
-    }
+    this.applySteppedShallows(heights, D0, D1);
     for (let z = D0; z < D1; z += 1) {
       for (let x = 0; x < W; x += 1) {
         const h = heights[(z - D0) * W + x];

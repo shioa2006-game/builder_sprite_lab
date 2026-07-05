@@ -41,6 +41,23 @@ try {
     return null;
   });
   expect(shore !== null, `海際の座標が見つかる (${JSON.stringify(shore)})`);
+
+  const northShallow = await page.evaluate(() => {
+    const W = window.__game.world;
+    for (let z = 2; z < 60; z += 1) {
+      for (let x = 2; x < 62; x += 1) {
+        if (W.get(x, 3, z) !== 5) continue;
+        if (W.get(x, 2, z) !== 4) continue;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const n = W.get(x + dx, 3, z + dz);
+          if (n !== 5 && n !== 0) return { x, z, lx: x + dx, lz: z + dz };
+        }
+      }
+    }
+    return null;
+  });
+  expect(northShallow !== null, `北島の水際に砂の浅瀬がある (${JSON.stringify(northShallow)})`);
+  expect(await page.evaluate((s) => window.__game.world.get(s.x, 2, s.z), northShallow) === B_SAND, "北島の浅瀬は水面直下が砂");
   const southShallow = await page.evaluate(() => {
     const W = window.__game.world;
     for (let z = 70; z < 108; z += 1) {
