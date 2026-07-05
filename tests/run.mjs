@@ -4,12 +4,15 @@
 //    クリア、プレビューは静的配信なので同時アクセスして安全）
 // 3. 失敗が1つでもあれば非0で終了
 //
-// 使い方:  npm run test:e2e
+// 使い方:  npm run test:e2e            全テスト（重い通し含む）
+//          npm run test:ci             高速サブセットのみ（--fast: sheets + smoke）
 //   TEST_CONCURRENCY=N で同時実行数を指定。
 //   ソフトウェアGLでCPU律速なうえ、テストはゲーム内時間の進みに依存するため、
-//   同時実行を増やしすぎると各テストが遅くなり固定待ちがレースして不安定になる。
-//   実測: 4コアで3並列は story がフレーキー化。2並列は安定して約35%短縮。
-//   よって既定は2（2コア機では自動的に1=直列）に抑える。
+//   同時実行を増やしすぎると各テストが遅くなり判定がレースして不安定になる。
+//   実測: 4コアで3並列は story がフレーキー化。2並列は速いが、重い通し
+//   （story/chapter2）が同時実行されるピーク負荷ではゲーム内時間が大きく遅れて
+//   稀にフレークする。既定は2だが、夜間/手動のフル CI は TEST_CONCURRENCY=1
+//   （直列）で回して確実性を優先している（test-full.yml）。
 // ブラウザ解決は tests/helpers.mjs 参照（PW_CHROMIUM_PATH で明示指定可能）。
 
 import { spawn } from "node:child_process";
@@ -29,6 +32,12 @@ const CONCURRENCY = Math.max(
 
 // 実行時間の目安（長いものから投入して待ち時間を最小化）。未知は中間値。
 const WEIGHT = { "story.test.mjs": 65, "chapter2.test.mjs": 60, "jobs.test.mjs": 25, "worldversion.test.mjs": 23, "saveload.test.mjs": 17, "water.test.mjs": 11, "blueprint.test.mjs": 9 };
+
+// --fast: PR 必須ゲート用の高速・決定論サブセットだけを回す。
+// ゲーム内時間に依存する重い通し（story/chapter2 等）は夜間/手動のフルスイートに任せ、
+// PR ではビルド健全性とスプライト框組みだけを速く確実に確認する。
+const FAST_ONLY = process.argv.includes("--fast");
+const FAST = new Set(["sheets.test.mjs", "smoke.test.mjs"]);
 
 if (!fs.existsSync(path.join(ROOT, "dist", "index.html"))) {
   console.error("dist/ がありません。先に `npm run build` を実行してください（npm run test:e2e は自動で行います）。");
@@ -92,10 +101,11 @@ try {
   const queue = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith(".test.mjs"))
+    .filter((f) => !FAST_ONLY || FAST.has(f)) // --fast は高速サブセットのみ
     .sort((a, b) => (WEIGHT[b] ?? 30) - (WEIGHT[a] ?? 30)) // 長いものを先に
     .map((f) => path.join(dir, f));
 
-  console.log(`e2e: ${queue.length} 本を同時実行数 ${CONCURRENCY} で実行`);
+  console.log(`e2e${FAST_ONLY ? " (fast)" : ""}: ${queue.length} 本を同時実行数 ${CONCURRENCY} で実行`);
 
   // 同時実行数を CONCURRENCY に制限するワーカープール。
   const results = [];

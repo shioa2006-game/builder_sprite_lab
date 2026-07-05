@@ -2,7 +2,7 @@
 // POSTGAME翌朝の開始 → 見えない壁 → 橋 → イナホ → 田/用水路 → 食堂 →
 // 料理3回 → 料理人の書 → 田んぼ防衛戦（泥田の主）→ CH2_DONE → セーブ復元。
 
-import { launchBrowser, openGame, newGame, dlg, stage, expect } from "../helpers.mjs";
+import { launchBrowser, openGame, newGame, stage, expect, advanceToStage, advanceToChoice, waitForStage, waitForCond } from "../helpers.mjs";
 
 const errors = [];
 const browser = await launchBrowser();
@@ -23,8 +23,7 @@ try {
     g.quests.setStage("POSTGAME", true);
     g.quests.flags.postgameDay = g.daynight.day - 1; // 「翌朝」条件を満たす
   });
-  await page.waitForTimeout(600);
-  await dlg(page); // ①ジンベエの導入会話
+  await advanceToStage(page, "FIX_BRIDGE"); // ①ジンベエの導入会話を進めつつ到達を待つ
   expect((await stage(page)) === "FIX_BRIDGE", "翌朝にCH2が始まりFIX_BRIDGEへ");
   const bp1 = await page.evaluate(() => window.__game.blueprints.active?.id);
   expect(bp1 === "bridge", `橋の設計図が起動 (${bp1})`);
@@ -50,8 +49,7 @@ try {
     const g = window.__game;
     for (const c of [...g.blueprints.active.cells]) g.world.set(c.x, c.y, c.z, c.block);
   });
-  await page.waitForTimeout(400);
-  await dlg(page); // ②ピノの渡り初め
+  await advanceToStage(page, "REACH_VILLAGE"); // ②ピノの渡り初め
   expect((await stage(page)) === "REACH_VILLAGE", "橋完成でREACH_VILLAGEへ");
   expect(await page.evaluate(() => window.__game.southOpen), "southOpen が true");
 
@@ -60,8 +58,7 @@ try {
     const g = window.__game;
     g.player.pos.set(36.5, 5.1, 82.5);
   });
-  await page.waitForTimeout(600);
-  await dlg(page); // ③イナホ・ミナの会話
+  await advanceToStage(page, "REPAIR_PADDY"); // ③イナホ・ミナの会話
   expect((await stage(page)) === "REPAIR_PADDY", "村到着でREPAIR_PADDYへ");
   const roster = await page.evaluate(() => window.__game.villagers.map((v) => v.id));
   expect(roster.includes("inaho"), `イナホが登場 (${roster})`);
@@ -82,8 +79,7 @@ try {
     const g = window.__game;
     for (const c of [...g.blueprints.active.cells]) g.world.set(c.x, c.y, c.z, c.block);
   });
-  await page.waitForTimeout(400);
-  await dlg(page); // ④水が来た
+  await advanceToStage(page, "BUILD_KITCHEN"); // ④水が来た
   expect((await stage(page)) === "BUILD_KITCHEN", "田復旧でBUILD_KITCHENへ");
 
   // --- 食堂とかまど -------------------------------------------------------------------
@@ -91,8 +87,7 @@ try {
     const g = window.__game;
     for (const c of [...g.blueprints.active.cells]) g.world.set(c.x, c.y, c.z, c.block);
   });
-  await page.waitForTimeout(400);
-  await dlg(page); // ⑤イナホ「いっしょに作って」
+  await advanceToStage(page, "COOK_TOGETHER"); // ⑤イナホ「いっしょに作って」
   expect((await stage(page)) === "COOK_TOGETHER", "食堂完成でCOOK_TOGETHERへ");
   const kamado = await page.evaluate(() => window.__game.kamados.size);
   expect(kamado >= 1, `かまどが設置されている (${kamado})`);
@@ -127,11 +122,15 @@ try {
     }, out);
     await page.waitForTimeout(150);
   }
-  const cookedCount = await page.evaluate(() => window.__game.quests.counters.cooked);
+  const cookedCount = await waitForCond(
+    page,
+    () => (window.__game.quests.counters.cooked >= 3 ? window.__game.quests.counters.cooked : 0),
+    undefined,
+    { label: "cooked>=3", timeout: 6000 },
+  );
   expect(cookedCount === 3, `かまど料理を3回 (${cookedCount})`);
-  // 書の復活演出（約3.3s）→ 会話
-  await page.waitForTimeout(4200);
-  await dlg(page);
+  // 書の復活演出（約3.3s）→ 会話。固定待ちでなくステージ到達を待つ。
+  await advanceToStage(page, "PADDY_PREP", { timeout: 30000 });
   expect((await stage(page)) === "PADDY_PREP", "料理人の書が復活しPADDY_PREPへ");
   const cookState = await page.evaluate(() => ({
     revived: window.__game.jobs.isRevived("cook"),
@@ -156,7 +155,9 @@ try {
     g.quests.flags.lastMealDay = 0;
     return true;
   });
-  await page.waitForTimeout(600);
+  await waitForCond(page, () => window.__game.cooking.mealActive, undefined, {
+    label: "食事シーン開始", timeout: 8000,
+  });
   const mealState = await page.evaluate(() => ({
     active: window.__game.cooking.mealActive,
     pos: window.__game.cooking.mealPos(),
@@ -171,11 +172,9 @@ try {
     g.player.pos.set(gonta.pos.x + 1, gonta.pos.y, gonta.pos.z);
   });
   await page.keyboard.press("f");
-  await page.waitForTimeout(300);
-  await dlg(page, 6);
-  await page.waitForTimeout(300);
+  await advanceToChoice(page); // 会話を進めて選択肢が出るまで待つ
   await page.click(".choice-panel button");
-  await page.waitForTimeout(800);
+  await waitForStage(page, "PADDY_DEFENSE", { timeout: 15000 });
   expect((await stage(page)) === "PADDY_DEFENSE", "防衛開始でPADDY_DEFENSEへ");
   const raidCfg = await page.evaluate(() => ({
     active: window.__game.defense.active,
@@ -185,12 +184,17 @@ try {
   expect(raidCfg.active && raidCfg.label === "🌾 田んぼ", `田んぼ防衛の構成 (${raidCfg.label})`);
   expect(raidCfg.target === true, "守る対象=田んぼ(仮想エンティティ)");
 
-  // 第1波（おおねずみ）が湧くのをポーリングで待つ。
-  let raiders = [];
-  for (let i = 0; i < 30 && raiders.length === 0; i += 1) {
-    await page.waitForTimeout(500);
-    raiders = await page.evaluate(() => window.__game.monsters.monsters.filter((m) => m.raid && !m.dead).map((m) => m.type));
-  }
+  // 第1波（おおねずみ）が湧くのをポーリングで待つ。並列実行のピーク負荷では
+  // ソフトレンダリングのゲーム内時間が大きく遅れるため、余裕をもった timeout にする。
+  const raiders = await waitForCond(
+    page,
+    () => {
+      const rs = window.__game.monsters.monsters.filter((m) => m.raid && !m.dead).map((m) => m.type);
+      return rs.length ? rs : 0;
+    },
+    undefined,
+    { label: "第1波の湧き", timeout: 45000, interval: 400 },
+  );
   expect(raiders.length > 0 && raiders.every((t) => t === "field_rat"), `第1波はおおねずみ (${raiders})`);
 
   // 湧いたそばから倒して防衛戦を完走（泥田の主が出たことも確認）。
@@ -206,8 +210,7 @@ try {
     await page.waitForTimeout(600);
   }
   expect(sawBoss, "最終波で泥田の主が出現");
-  await page.waitForTimeout(800);
-  await dlg(page); // ⑨勝利の会話（収穫祭〜港への引き）
+  await advanceToStage(page, "CH2_DONE"); // ⑨勝利の会話（収穫祭〜港への引き）
   expect((await stage(page)) === "CH2_DONE", "防衛勝利でCH2_DONEへ");
 
   // --- セーブ/ロード: 第2章クリア状態が復元される --------------------------------------
@@ -215,7 +218,9 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(2000);
   await page.click(".btn-continue");
-  await page.waitForTimeout(1500);
+  await waitForCond(page, () => window.__game && window.__game.quests.stage === "CH2_DONE", undefined, {
+    label: "セーブ復元後のステージ", timeout: 12000,
+  });
   const restored = await page.evaluate(() => ({
     stage: window.__game.quests.stage,
     southOpen: window.__game.southOpen,

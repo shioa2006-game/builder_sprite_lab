@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:e2e": "npm run build && node tests/run.mjs"
+    "test:e2e": "npm run build && node tests/run.mjs",
+    "test:ci": "npm run build && node tests/run.mjs --fast"
   },
   "dependencies": {
     "three": "^0.184.0",

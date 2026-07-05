@@ -1,14 +1,17 @@
-name: e2e tests
+name: e2e tests (fast)
 
+# PR 必須ゲート: 高速・決定論サブセット（ビルド健全性＋スプライト框組み＋起動スモーク）。
+# ゲーム内時間に依存する重い通し（story/chapter2 等）はマシン負荷でフレークしやすいため
+# ここでは回さず、夜間/手動のフルスイート（test-full.yml）に任せる。
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 jobs:
-  e2e:
+  fast:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,4 +20,4 @@ jobs:
           cache: npm
       - run: npm ci
       # ubuntu ランナー同梱の Chrome を使う（tests/helpers.mjs が自動検出）
-      - run: npm run test:e2e
+      - run: npm run test:ci
