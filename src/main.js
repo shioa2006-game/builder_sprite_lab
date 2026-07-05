@@ -984,7 +984,14 @@ class Game {
       for (const drop of [...this.drops]) {
         drop.update(dt, this.world, this.player.pos);
         if (drop.collected) {
-          this.inventory.add(drop.itemId, drop.count);
+          if (!this.inventory.canAdd(drop.itemId, drop.count)) {
+            drop.collected = false;
+            continue;
+          }
+          if (!this.inventory.add(drop.itemId, drop.count)) {
+            drop.collected = false;
+            continue;
+          }
           SFX.pickup();
           this.scene.remove(drop.sprite);
           this.drops.splice(this.drops.indexOf(drop), 1);

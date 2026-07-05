@@ -17,6 +17,7 @@ export class UI {
   constructor() {
     const root = el("div", "ui-root", document.body);
     this.root = root;
+    root.addEventListener("contextmenu", (e) => e.preventDefault());
 
     // Underwater tint. Prepended so it paints under the HUD; toggled while the
     // player's head is below the water surface (the fixed quarter camera stays

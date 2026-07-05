@@ -128,6 +128,7 @@ export class ItemDrop {
     this.itemId = itemId;
     this.count = count;
     this.pos = new THREE.Vector3(x, y, z);
+    this.spawnY = y;
     this.vel = new THREE.Vector3((Math.random() - 0.5) * 2.5, 4.5, (Math.random() - 0.5) * 2.5);
     this.age = 0;
     this.sprite = new THREE.Sprite(
@@ -149,8 +150,9 @@ export class ItemDrop {
       this.vel.y += GRAVITY * 0.6 * dt;
     }
     this.pos.addScaledVector(this.vel, dt);
-    // Rest on the ground beneath the drop, not on a tree canopy overhead.
-    const ground = world.groundYBelow(this.pos.x, this.pos.z, this.pos.y + 0.5) + 0.3;
+    // Rest near the broken block, not on terrain or leaves above the spawn point.
+    const groundSearchY = Math.min(this.pos.y, this.spawnY) + 0.05;
+    const ground = world.groundYBelow(this.pos.x, this.pos.z, groundSearchY) + 0.3;
     if (this.pos.y < ground) {
       this.pos.y = ground;
       this.vel.y = 0;
