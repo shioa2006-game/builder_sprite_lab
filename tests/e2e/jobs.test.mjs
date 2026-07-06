@@ -16,7 +16,7 @@ try {
 
   // --- 初期状態 -------------------------------------------------------------------
   const initial = await page.evaluate(() => window.__game.jobs.bookData());
-  expect(initial.length === 3, `書は3冊 (${initial.length})`);
+  expect(initial.length === 4, `書は4冊（ビルダー/農民/料理人/船乗り） (${initial.length})`);
   expect(initial[0].revived === true && initial[0].name === "ビルダーの書", "ビルダーの書は最初から復活済み");
   expect(initial[1].revived === false && initial[1].progress === 0, "農民の書は白紙・進捗0");
 

@@ -141,6 +141,76 @@ function kitchenCells() {
   return cells;
 }
 
+// --- 第3章「旅立ちの港」-----------------------------------------------------------
+
+function pierCells() {
+  // 海峡へ south に伸びる 2×8 の板の桟橋（桁 y=4 固定）。浜側にかかるマスは
+  // 地面と重なれば赤ゴースト＝ハンマーで撤去する流れ（食堂と同じ作法）。
+  const cells = [];
+  const W = 2, D = 8;
+  for (let z = 0; z < D; z += 1) {
+    for (let x = 0; x < W; x += 1) {
+      cells.push({ dx: x, dy: 0, dz: z, block: B.PLANK });
+    }
+  }
+  // 先端の灯り。
+  cells.push({ dx: 0, dy: 1, dz: D - 1, block: B.TORCH });
+  cells.push({ dx: W - 1, dy: 1, dz: D - 1, block: B.TORCH });
+  return cells;
+}
+
+function lighthouseCells() {
+  // 石積みの塔＋頂上の灯。夜、海峡を照らす港の目印。
+  const cells = [];
+  const H = 6;
+  for (let y = 0; y < H; y += 1) {
+    for (const [x, z] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      cells.push({ dx: x, dy: y, dz: z, block: B.STONE });
+    }
+  }
+  // 灯室と灯り。
+  for (const [x, z] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    cells.push({ dx: x, dy: H, dz: z, block: B.PLANK });
+  }
+  cells.push({ dx: 0, dy: H + 1, dz: 0, block: B.TORCH });
+  cells.push({ dx: 1, dy: H + 1, dz: 1, block: B.TORCH });
+  return cells;
+}
+
+function shipHullCells() {
+  // 船体（第1段階）: 板の甲板 4×5 ＋ 丸太のふなべり。海面 y=4 に浮かぶ。
+  const cells = [];
+  const W = 4, D = 5;
+  for (let z = 0; z < D; z += 1) {
+    for (let x = 0; x < W; x += 1) {
+      cells.push({ dx: x, dy: 0, dz: z, block: B.PLANK });
+      const border = x === 0 || x === W - 1 || z === 0 || z === D - 1;
+      if (border) cells.push({ dx: x, dy: 1, dz: z, block: B.LOG });
+    }
+  }
+  return cells;
+}
+
+function shipMastCells() {
+  // 帆柱（第2段階）: 中央に丸太の帆柱4段＋帆桁。ロープはリギングとして帆に使う。
+  const cells = [];
+  for (let dy = 1; dy <= 4; dy += 1) cells.push({ dx: 1, dy, dz: 2, block: B.LOG });
+  cells.push({ dx: 1, dy: 4, dz: 1, block: B.PLANK }); // 帆桁
+  cells.push({ dx: 1, dy: 4, dz: 3, block: B.PLANK });
+  return cells;
+}
+
+function shipSailCells() {
+  // 帆（第3段階）: 帆柱の前に張る 3×3 の帆。帆ブロックは帆布＋ロープで作る。
+  const cells = [];
+  for (let dy = 2; dy <= 4; dy += 1) {
+    for (let dx = 0; dx <= 2; dx += 1) {
+      cells.push({ dx, dy, dz: 3, block: B.SAIL });
+    }
+  }
+  return cells;
+}
+
 export const BLUEPRINTS = {
   hut: { name: "ちいさな小屋", build: hutCells },
   farm: { name: "はじまりの畑", build: farmCells },
@@ -148,6 +218,11 @@ export const BLUEPRINTS = {
   bridge: { name: "南へ渡る橋", build: bridgeCells },
   paddy: { name: "田んぼと用水路", build: paddyCells },
   kitchen: { name: "村の食堂とかまど", build: kitchenCells },
+  pier: { name: "港の桟橋", build: pierCells },
+  lighthouse: { name: "港の灯台", build: lighthouseCells },
+  ship_hull: { name: "船体", build: shipHullCells },
+  ship_mast: { name: "帆柱", build: shipMastCells },
+  ship_sail: { name: "帆", build: shipSailCells },
 };
 
 const GHOST_COLORS = {
@@ -167,6 +242,7 @@ const GHOST_COLORS = {
   [B.WATERWAY]: 0x4a8cdd,
   [B.KAMADO]: 0x8b9196,
   [B.TABLE]: 0xc99c5f,
+  [B.SAIL]: 0xf3efe4,
 };
 
 export class BlueprintManager {

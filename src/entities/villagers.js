@@ -45,6 +45,15 @@ export const VILLAGER_DEFS = {
     colors: { sleeve: 0xf2e6d0, hand: 0xeec39a, pants: 0x8a4a2a, boot: 0x5a3a24, headBack: 0x1c1a18, bodyBack: 0xb5832e },
     fighter: false,
   },
+  watari: {
+    name: "ワタリ",
+    title: "船乗り",
+    sheet: HUMANOIDS("sailor_body_8dir.png"),
+    colors: { sleeve: 0x24506b, hand: 0xcaa079, pants: 0x2f2a24, boot: 0x38302a, headBack: 0x3a3630, bodyBack: 0x1d3b50 },
+    fighter: true,
+    atk: 3,
+    weapon: "sword_stone",
+  },
 };
 
 function makeLabelSprite(text, color = "#ffffff") {

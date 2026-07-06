@@ -39,6 +39,7 @@ export const B = {
   TABLE: 31,
   MUSHROOM: 32,
   FISH_SPOT: 33,
+  SAIL: 34,
 };
 
 // tex: atlas tile ids for [top, side, bottom] (cube blocks only).
@@ -78,6 +79,7 @@ export const BLOCK_DEFS = {
   [B.TABLE]: { name: "ちゃぶ台", solid: true, opaque: false, prop: true, hardness: 0.5, tier: 0, drops: "table" },
   [B.MUSHROOM]: { name: "きのこ", solid: false, opaque: false, prop: true, hardness: 0.1, tier: 0, drops: "mushroom" },
   [B.FISH_SPOT]: { name: "魚のかげ", solid: false, opaque: false, prop: true, hardness: 0.12, tier: 0, drops: "fish" },
+  [B.SAIL]: { name: "帆", solid: true, opaque: true, tex: ["sail", "sail", "sail"], hardness: 0.4, tier: 0, drops: "sail" },
 };
 
 export const isSolidFor = (id, kind) => {
@@ -190,6 +192,14 @@ const TILE_PAINTERS = {
     for (const [x, y] of [[3, 4], [10, 8], [6, 12], [12, 3]]) {
       if (rand() < 0.8) ctx.fillRect(ox + x, oy + y, 2, 1); // ぬめった照り
     }
+  },
+  sail(ctx, ox, oy, rand) {
+    // 白い帆布。縦の縫い目とわずかな影で布らしさを出す。
+    paintNoise(ctx, ox, oy, "#f3efe4", ["#eae4d4", "#faf6ec", "#e2dcc9"], rand, 18);
+    ctx.fillStyle = "#d8d0bd";
+    for (const x of [4, 8, 12]) ctx.fillRect(ox + x, oy, 1, TILE);
+    ctx.fillStyle = "#cfc6b0";
+    ctx.fillRect(ox, oy + TILE - 1, TILE, 1);
   },
   waterway_top(ctx, ox, oy, rand) {
     // 石の縁 + 中央を流れる水。

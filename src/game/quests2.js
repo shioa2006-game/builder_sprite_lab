@@ -47,6 +47,11 @@ export class Chapter2 {
   update() {
     const g = this.game;
     g.ui.setObjective(this.objectiveText());
+    // 第2章クリア（CH2_DONE）の翌朝、第3章「旅立ちの港」が始まる。
+    if (this.stage === "CH2_DONE") {
+      this.quests.ch3.maybeStart();
+      return;
+    }
     // 村への到着: 橋を渡って南の集落圏に入ったら、イナホとの出会い。
     if (this.stage === "REACH_VILLAGE" && g.player.pos.z > 76) {
       const inaho = g.spawnVillager("inaho", PLACES.village.x, PLACES.village.z);

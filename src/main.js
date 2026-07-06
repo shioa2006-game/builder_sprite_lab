@@ -8,6 +8,7 @@ import { PropRenderer } from "./world/props.js";
 import { ITEMS, Inventory, itemForBlock } from "./game/items.js";
 import { QuestManager, stageIndex } from "./game/quests.js";
 import { paddyDefenseConfig } from "./game/quests2.js";
+import { krakenDefenseConfig } from "./game/quests3.js";
 import { JobManager } from "./game/jobs.js";
 import { FarmingSystem } from "./systems/farming.js";
 import { TreeSystem } from "./systems/trees.js";
@@ -372,6 +373,9 @@ class Game {
     if (kind === "paddy") {
       this.defense.start(paddyDefenseConfig());
       this.ui.toast("⚠️ 魔物の群れが 田んぼにせまっている！");
+    } else if (kind === "kraken") {
+      this.defense.start(krakenDefenseConfig());
+      this.ui.toast("🌊 海が黒く泡立つ……クラーケンが 船を狙っている！");
     } else {
       this.defense.start();
       this.ui.toast("⚠️ 魔物の大群が 拠点にせまっている！");
@@ -958,6 +962,7 @@ class Game {
         isNight: this.daynight.isNight,
         time,
         basePos: { x: PLACES.base.x, z: PLACES.base.z },
+        ch3: !!this.quests.flags.squidWaters, // 第3章: 夜の海峡にイカが湧く
         attackEntity: (e, dmg, from) => this.attackEntity(e, dmg, from),
         hurtMonster: (m, dmg, from) => this.hurtMonster(m, dmg, from),
         damageBlock: (x, y, z, n) => this.damageBlock(x, y, z, n),
