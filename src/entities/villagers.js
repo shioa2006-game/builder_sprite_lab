@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Entity, GRAVITY } from "./entity.js";
 import { HumanoidRig } from "./rig.js";
+import { PLACES } from "../world/world.js";
 
 const HUMANOIDS = (file) => new URL(`../../assets/humanoids/${file}`, import.meta.url).href;
 
@@ -116,6 +117,9 @@ export class Villager extends Entity {
     this.facing = new THREE.Vector2(0, 1);
     this.walking = false;
     this.talkPause = 0;
+    this.blockedT = 0; // 壁に当たり続けている時間（迂回の判断用）
+    this.detour = null; // 一時的な迂回目標
+    this.detourT = 0;
   }
 
   setDown(v) {
@@ -236,6 +240,31 @@ export class Villager extends Entity {
       desired = this.moveTarget;
     }
 
+    // 北の島と南の村をまたぐ移動は、海を泳がず必ず橋を経由する。
+    desired = this.routeViaBridge(desired);
+
+    // 住民は直線移動しかしないため、木の幹など飛び越えられない障害物に
+    // 当たり続けたら、進行方向に対して横へ数ブロック外した一時目標で迂回する
+    //（ジャンプは段差1マスまでしか越えられない。モンスターの sidestep と同趣旨）。
+    if (desired && this.walking && this.hitWall) this.blockedT += dt;
+    else this.blockedT = Math.max(0, this.blockedT - dt * 2);
+    if (desired && this.blockedT > 1.0) {
+      this.blockedT = 0;
+      const dx = desired.x - this.pos.x;
+      const dz = desired.z - this.pos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const sign = Math.random() < 0.5 ? 1 : -1;
+      this.detour = {
+        x: this.pos.x - (dz / len) * 2.5 * sign + (dx / len) * 1.5,
+        z: this.pos.z + (dx / len) * 2.5 * sign + (dz / len) * 1.5,
+      };
+      this.detourT = 1.4;
+    }
+    if (this.detourT > 0 && desired) {
+      this.detourT -= dt;
+      desired = this.detour;
+    }
+
     // Walk toward the destination.
     this.walking = false;
     if (desired && this.talkPause <= 0) {
@@ -285,5 +314,30 @@ export class Villager extends Entity {
     this.talkPause = 4;
     this.vel.x = 0;
     this.vel.z = 0;
+  }
+
+  // 北の島(z<橋北端)と南の村(z>橋南端)をまたぐ移動は、直進せず必ず橋
+  // （x30-31, z57-72）を渡るように途中目標を差し替える。直進すると海峡を
+  // 泳ぐことになり、第3章で海峡に建つ桟橋・船の船体に水中で引っかかって
+  // 上陸できなくなる（食事シーンや防衛戦の島またぎ移動で発生）。
+  // 海峡の水中にいる場合も最寄り側でなく行き先側のたもとへ退避させ、
+  // すでに詰まっている住民（既存セーブ）も自力で脱出できる。
+  // 海峡内が目的地の場合（クラーケン防衛の船など）は従来どおり直進。
+  routeViaBridge(dest) {
+    if (!dest) return dest;
+    const bx = PLACES.bridge.x + 1; // 桁(x30,31)の中央
+    const deckN = PLACES.bridge.z; // 桁の北端 z
+    const deckS = PLACES.bridge.z + 15; // 桁の南端 z（D=16）
+    const side = (z) => (z < deckN ? -1 : z > deckS + 0.9 ? 1 : 0);
+    const mySide = side(this.pos.z);
+    const destSide = side(dest.z);
+    if (destSide === 0 || mySide === destSide) return dest;
+    // たもとは side 判定の境界より十分外側に置く。境界ぎりぎりだと、到着半径の
+    // ぶん手前（＝まだ海峡内判定）で立ち止まり、目標が実目的地に切り替わらない。
+    const landing = (s) => ({ x: bx, z: s < 0 ? deckN - 2.2 : deckS + 2.2 });
+    // 海峡内（橋の上か水中）→ 行き先側のたもとへ。
+    if (mySide === 0) return landing(destSide);
+    // 反対側へ渡る: 橋の軸線に乗っていれば対岸のたもとへ、外れていればまず自分側のたもとへ。
+    return Math.abs(this.pos.x - bx) <= 1.2 ? landing(destSide) : landing(mySide);
   }
 }
