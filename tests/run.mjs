@@ -31,7 +31,7 @@ const CONCURRENCY = Math.max(
 );
 
 // 実行時間の目安（長いものから投入して待ち時間を最小化）。未知は中間値。
-const WEIGHT = { "chapter3.test.mjs": 70, "story.test.mjs": 65, "chapter2.test.mjs": 60, "jobs.test.mjs": 25, "worldversion.test.mjs": 23, "saveload.test.mjs": 17, "trees.test.mjs": 12, "water.test.mjs": 11, "blueprint.test.mjs": 9 };
+const WEIGHT = { "chapter3.test.mjs": 70, "story.test.mjs": 65, "chapter2.test.mjs": 60, "jobs.test.mjs": 25, "worldversion.test.mjs": 23, "saveload.test.mjs": 17, "trees.test.mjs": 12, "water.test.mjs": 11, "blueprint.test.mjs": 9, "routing.test.mjs": 8 };
 
 // --fast: PR 必須ゲート用の高速・決定論サブセットだけを回す。
 // ゲーム内時間に依存する重い通し（story/chapter2 等）は夜間/手動のフルスイートに任せ、
