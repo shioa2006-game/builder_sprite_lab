@@ -10,6 +10,7 @@ import { QuestManager, stageIndex } from "./game/quests.js";
 import { paddyDefenseConfig } from "./game/quests2.js";
 import { JobManager } from "./game/jobs.js";
 import { FarmingSystem } from "./systems/farming.js";
+import { TreeSystem } from "./systems/trees.js";
 import { StorageSystem } from "./systems/storage.js";
 import { CookingSystem } from "./systems/cooking.js";
 import { CombatSystem } from "./systems/combat.js";
@@ -71,6 +72,7 @@ class Game {
     this.workbenches = new Set();
     this.kamados = new Set();
     this.farming = new FarmingSystem(this);
+    this.trees = new TreeSystem(this);
     this.storage = new StorageSystem(this);
     this.combat = new CombatSystem(this);
     this.cooking = new CookingSystem(this);
@@ -222,6 +224,7 @@ class Game {
     this.storage.load(data.storages ?? []);
     this.quests.load(data.stage);
     this.jobs.load(data.jobs, this.quests.stage);
+    this.trees.load(data.trees ?? []);
     this.daynight.hour = data.time?.hour ?? 8;
     this.daynight.day = data.time?.day ?? 1;
     this.setBaseLevel(data.baseLevel ?? 0);
@@ -687,6 +690,8 @@ class Game {
     const storage = id === B.CHEST ? this.storages.get(key) : null;
     this.world.set(x, y, z, B.AIR);
     SFX.breakBlock();
+    // 木を伐ったら根元に再生を予約（数日で自然に育て直す）。
+    if (id === B.LOG) this.trees.onLogBroken(x, y, z);
     const cx = x + 0.5, cy = y + 0.4, cz = z + 0.5;
     if (storage) this.storage.dropInventory(storage, cx, cy, cz);
     if (id === B.CROP3) {
@@ -938,6 +943,7 @@ class Game {
         this.respawnFishSpots();
       }
       this.farming.update(dt);
+      this.trees.update(dt);
       this.cooking.update(dt);
       this.water.update();
 
