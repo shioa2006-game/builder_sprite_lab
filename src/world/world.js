@@ -465,9 +465,11 @@ export class VoxelWorld {
     }
   }
 
-  plantTree(x, y, z, rand) {
+  // silent=true（既定）はワールド生成用でリスナ通知を省く。実行時の再生
+  // （systems/trees.js）は silent=false で呼び、チャンク再メッシュ等を通知させる。
+  plantTree(x, y, z, rand, silent = true) {
     const trunk = 3 + Math.floor(rand() * 2);
-    for (let i = 0; i < trunk; i += 1) this.set(x, y + i, z, B.LOG, true);
+    for (let i = 0; i < trunk; i += 1) this.set(x, y + i, z, B.LOG, silent);
     const ty = y + trunk;
     for (let dy = -1; dy <= 1; dy += 1) {
       const r = dy === 1 ? 0 : 1;
@@ -475,7 +477,7 @@ export class VoxelWorld {
         for (let dz = -r; dz <= r; dz += 1) {
           if (Math.abs(dx) === 1 && Math.abs(dz) === 1 && rand() < 0.4) continue;
           const cx = x + dx, cy = ty + dy, cz = z + dz;
-          if (this.get(cx, cy, cz) === B.AIR) this.set(cx, cy, cz, B.LEAVES, true);
+          if (this.get(cx, cy, cz) === B.AIR) this.set(cx, cy, cz, B.LEAVES, silent);
         }
       }
     }
