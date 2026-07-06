@@ -171,6 +171,7 @@ export class DefenseEvent {
       : null;
     this.active = true;
     this.wave = 0;
+    this.bannerMaxHp = this.cfg.targetHp ?? 100; // 守る対象のHP（章ごとに可変）
     this.bannerHp = this.bannerMaxHp;
     this.interWave = 2.5;
     this.boss = null;
@@ -184,19 +185,20 @@ export class DefenseEvent {
     let gateIndex = 0;
     for (const [type, count] of def.spawns) {
       for (let i = 0; i < count; i += 1) {
-        // クラーケンは湧き口でなく、船の前の決め打ち位置へ（本体＋触手を環状に）。
+        // クラーケンは湧き口でなく決め打ち位置へ。本体は船から離れた海中、
+        // 触手は船のまわり（甲板・桟橋から剣が届く距離）に環状配置する。
         if (type === "kraken" && this.cfg.kraken) {
-          const k = this.cfg.kraken;
+          const k = this.cfg.kraken.body;
           const m = this.monsters.spawn("kraken", k.x, k.y, k.z, { raid: true });
           this.boss = m;
           this.krakenBody = m;
           continue;
         }
         if (type === "kraken_arm" && this.cfg.kraken) {
-          const k = this.cfg.kraken;
+          const k = this.cfg.kraken.arms;
           const a = (i / Math.max(1, count)) * Math.PI * 2;
-          const ax = k.x + Math.cos(a) * k.ring;
-          const az = k.z + Math.sin(a) * k.ring;
+          const ax = k.x + Math.cos(a) * k.r;
+          const az = k.z + Math.sin(a) * k.r;
           const m = this.monsters.spawn("kraken_arm", ax, k.y, az, { raid: true });
           this.krakenArms.push(m);
           continue;
@@ -214,13 +216,19 @@ export class DefenseEvent {
     return def.label;
   }
 
-  // 触手が全て折れたらクラーケン本体の無敵を解き、海面から浮上させる。
+  // 触手が全て折れたらクラーケン本体の無敵を解き、船べりまで浮上させる
+  //（沖に浮いたままだと甲板から剣が届かないため、露出時に船へ寄せる）。
   updateKraken(ui) {
     const body = this.krakenBody;
     if (!body || body.dead || !body.shielded) return;
     if (this.krakenArms.length === 0) return;
     if (!this.krakenArms.every((a) => a.dead)) return;
     body.shielded = false;
+    const surface = this.cfg.kraken?.surface;
+    if (surface) {
+      body.pos.x = surface.x;
+      body.pos.z = surface.z;
+    }
     body.pos.y += 0.9;
     body.onHit();
     ui.toast("💥 触手を すべて断った！ クラーケンの 本体が 浮上した！");

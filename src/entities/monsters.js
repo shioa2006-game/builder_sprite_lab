@@ -353,6 +353,10 @@ export class Monster extends Entity {
   }
 
   // クラーケン本体／触手: その場に留まり、しなりながら周期的に叩く。
+  // バランス設計: 船へのダメージ源は触手の「かじり」（固定2・3.2秒ごと）のみ。
+  // 触手を1本折るごとに船へのダメージが確実に減る＝部位破壊の手応えを作る。
+  // 本体は触手が残っているあいだ海中で船を掴んでいるだけで攻撃しない
+  //（初版は本体＋触手全員が毎1.7秒フル攻撃で、船HP100が約8秒で全壊し勝負にならなかった）。
   updateRooted(dt, ctx) {
     this.vel.set(0, 0, 0); // 動かない・浮いたまま
     if (this.tentacle) {
@@ -360,18 +364,18 @@ export class Monster extends Entity {
       this.tentacle.rotation.z = Math.sin(t) * 0.55;
       this.tentacle.rotation.x = Math.cos(t * 0.8) * 0.3;
     }
-    // 守る対象（船）を周期的に叩き、近くのプレイヤー/住民も薙ぐ。
-    if (this.attackCd <= 0) {
-      this.attackCd = 1.7;
-      if (ctx.bannerEntity) ctx.attackEntity(ctx.bannerEntity, this.def.atk, this.pos);
-      for (const e of [ctx.player, ...ctx.villagers]) {
-        if (e.dead || e.down) continue;
-        if (this.pos.distanceTo(e.pos) < 2.6) {
-          ctx.attackEntity(e, this.def.atk, this.pos);
-          break;
-        }
+    if (this.attackCd > 0) return;
+    this.attackCd = 3.2;
+    if (this.shielded) return; // 無敵中の本体は攻撃しない
+    // 近くの相手を優先して薙ぎ、誰もいなければ船をかじる（少しずつ）。
+    for (const e of [ctx.player, ...ctx.villagers]) {
+      if (e.dead || e.down) continue;
+      if (this.pos.distanceTo(e.pos) < 2.8) {
+        ctx.attackEntity(e, this.def.atk, this.pos);
+        return;
       }
     }
+    if (ctx.bannerEntity) ctx.attackEntity(ctx.bannerEntity, 2, this.pos);
   }
 
   onHit() {

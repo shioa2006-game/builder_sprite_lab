@@ -109,6 +109,7 @@ try {
   await waitForStage(page, "CH3_DEFENSE", { timeout: 15000 });
   expect((await stage(page)) === "CH3_DEFENSE", "船出でクラーケン防衛が始まる");
   expect(await page.evaluate(() => window.__game.defense.active && window.__game.defense.cfg.label === "⛵ 船"), "守る対象＝船の防衛戦");
+  expect(await page.evaluate(() => window.__game.defense.bannerMaxHp === 140), "船のHPは140（クラーケン戦バランス）");
 
   // 第1波（イカ）が海峡に湧くのをポーリングで待つ。
   const firstWave = await waitForCond(
@@ -165,6 +166,9 @@ try {
   // --- 夜の海峡にイカが湧く（ambient スポーンの直接検証）-----------------------------
   const squidAmbient = await page.evaluate(() => {
     const g = window.__game;
+    // エンディング中に湧いた夜の通常モンスターで上限(14)が埋まっていると
+    // 検査ループが頭打ちになるため、先に全モンスターをクリアして決定論化する。
+    for (const m of [...g.monsters.monsters]) g.monsters.remove(m);
     const ctx = {
       world: g.world, player: { pos: g.player.pos },
       isNight: true, ch3: true, basePos: { x: 32, z: 44 },

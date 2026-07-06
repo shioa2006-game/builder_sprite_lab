@@ -201,6 +201,7 @@ export function krakenDefenseConfig() {
   const cx = s.x + 2, cz = s.z + 2;
   return {
     label: "⛵ 船",
+    targetHp: 140, // イカの波＋触手のかじりに耐えるだけの船体HP
     waves: [
       { label: "第1波", spawns: [["squid", 5]] },
       { label: "第2波", spawns: [["squid", 6]] },
@@ -213,7 +214,13 @@ export function krakenDefenseConfig() {
       { x: cx, z: cz + 6 },
     ],
     target: { x: cx, y: DECK_Y, z: cz, halfW: 2.6 },
-    // クラーケン本体は船の上に覆いかぶさり、触手を船べりに這わせる（甲板から届く）。
-    kraken: { x: cx, y: DECK_Y + 0.6, z: cz, arms: 4, ring: 2.0 },
+    // クラーケンの配置。本体は船の南の海中（触手が残るあいだ無敵・無攻撃）、
+    // 触手4本は船体を囲む位置＝甲板・桟橋の縁から剣が届く距離に這わせる。
+    // 触手を全て折ると本体が surface の位置（船べり）へ浮上し、叩けるようになる。
+    kraken: {
+      body: { x: cx, y: DECK_Y + 0.4, z: cz + 4.5 },
+      arms: { x: cx, z: cz, r: 2.8, y: DECK_Y + 0.4 },
+      surface: { x: cx, z: cz + 2.8 },
+    },
   };
 }
