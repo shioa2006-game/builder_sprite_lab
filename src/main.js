@@ -586,7 +586,7 @@ class Game {
           const dx = m.pos.x - this.player.pos.x;
           const dz = m.pos.z - this.player.pos.z;
           const d = Math.hypot(dx, dz);
-          const reach = 1.9 + (m.def.boss ? 1.0 : 0);
+          const reach = 1.9 + (m.def.boss || m.def.tentacle ? 1.0 : 0); // 大型ボスと触手は届きやすく
           if (d < reach && Math.abs(m.pos.y - this.player.pos.y) < 1.6) {
             const dot = (dx * f.x + dz * f.y) / (d || 1);
             if (dot > 0.25) this.hurtMonster(m, atk, this.player.pos);
