@@ -1,0 +1,219 @@
+import { PLACES } from "../world/world.js";
+import { SFX } from "./sfx.js";
+import { CH3 } from "../content/chapter3.js";
+
+// 第3章「旅立ちの港」の進行エンジン。台詞・目標文は content/chapter3.js を参照する。
+// 本章はこのリポジトリの最終章（本島編・完）。QuestManager から CH3 ステージのあいだ委譲される。
+
+const DECK_Y = 4; // 桟橋・船の桁の高さ（水面+1）。地形からは求めない。
+
+export class Chapter3 {
+  constructor(quests) {
+    this.quests = quests;
+    this.game = quests.game;
+  }
+
+  get stage() {
+    return this.quests.stage;
+  }
+
+  objectiveText() {
+    return CH3.objectives[this.stage]?.(this.game) ?? "";
+  }
+
+  play(lines, done) {
+    this.quests.busy = true;
+    this.game.ui.dialogue.play(lines, () => {
+      this.quests.busy = false;
+      if (done) done();
+    });
+  }
+
+  relocate(id, x, z) {
+    const v = this.game.villager(id);
+    if (!v) return;
+    const y = this.game.world.terrainSurfaceY(x, z) + 0.1;
+    v.pos.set(x + 0.5, y, z + 0.5);
+    v.home.set(x + 0.5, y, z + 0.5);
+    v.mealSeat = null;
+  }
+
+  // CH2_DONE の翌朝に第3章が始まる（Chapter2.update から毎フレーム呼ばれる）。
+  maybeStart() {
+    const { flags } = this.quests;
+    const { day, hour } = this.game.daynight;
+    if (flags.ch3Day == null) {
+      flags.ch3Day = day; // CH2_DONE を迎えた日を記録
+      return;
+    }
+    if (day > flags.ch3Day && hour >= 6 && hour < 19) {
+      this.quests.setStage("CH3_INTRO", true);
+      // 一行を港（漂着の浜・拠点）へ集める。ワタリは浜に流れ着く。
+      const g = this.game;
+      g.spawnVillager("watari", PLACES.spawn.x + 1, PLACES.spawn.z);
+      this.relocate("jinbei", PLACES.base.x + 1, PLACES.base.z + 3);
+      this.relocate("pino", PLACES.base.x - 2, PLACES.base.z + 2);
+      this.relocate("mina", PLACES.spawn.x - 2, PLACES.spawn.z - 1);
+      this.relocate("gonta", PLACES.spawn.x + 3, PLACES.spawn.z - 1);
+      this.relocate("inaho", PLACES.base.x + 3, PLACES.base.z + 1);
+      this.play(CH3.dialogues.intro, () => {
+        g.blueprints.activate("pier", PLACES.pier, DECK_Y);
+        this.quests.setStage("CH3_DOCK");
+      });
+    }
+  }
+
+  update() {
+    this.game.ui.setObjective(this.objectiveText());
+  }
+
+  onBlueprintComplete(id) {
+    const g = this.game;
+    if (id === "pier" && this.stage === "CH3_DOCK") {
+      SFX.levelup();
+      this.play(CH3.dialogues.dockDone, () => {
+        g.blueprints.activate("lighthouse", PLACES.lighthouse, g.world.pristineSurfaceY(PLACES.lighthouse.x, PLACES.lighthouse.z));
+        this.quests.flags.squidWaters = true; // 夜、海峡にイカが湧き始める
+        this.quests.setStage("CH3_LIGHTHOUSE");
+      });
+      return true;
+    }
+    if (id === "lighthouse" && this.stage === "CH3_LIGHTHOUSE") {
+      this.play(CH3.dialogues.lighthouseDone, () => {
+        g.blueprints.activate("ship_hull", PLACES.ship, DECK_Y);
+        this.quests.setStage("CH3_HULL");
+      });
+      return true;
+    }
+    if (id === "ship_hull" && this.stage === "CH3_HULL") {
+      this.play(CH3.dialogues.hullDone, () => {
+        g.blueprints.activate("ship_mast", PLACES.ship, DECK_Y);
+        this.quests.setStage("CH3_MAST");
+      });
+      return true;
+    }
+    if (id === "ship_mast" && this.stage === "CH3_MAST") {
+      this.play(CH3.dialogues.mastDone, () => {
+        g.blueprints.activate("ship_sail", PLACES.ship, DECK_Y);
+        this.quests.setStage("CH3_SAIL");
+      });
+      return true;
+    }
+    if (id === "ship_sail" && this.stage === "CH3_SAIL") {
+      this.reviveSailorBook();
+      return true;
+    }
+    return false;
+  }
+
+  reviveSailorBook() {
+    const g = this.game;
+    this.quests.busy = true;
+    g.jobs.revive("sailor", () => {
+      SFX.levelup();
+      g.setBaseLevel(5);
+      this.quests.busy = false;
+      this.play(CH3.dialogues.sailorBookRevived, () => {
+        this.quests.setStage("CH3_RITE");
+        g.setVillagerMarker("jinbei", true);
+      });
+    });
+  }
+
+  // 授職の儀の供物（板材5・米5・ごちそう膳1）。
+  offeringsReady() {
+    const inv = this.game.inventory;
+    return inv.count("plank") >= 5 && inv.count("rice") >= 5 && inv.count("feast") >= 1;
+  }
+
+  onTalk(villagerId) {
+    const g = this.game;
+    // 授職の儀: ジンベエに供物を捧げる。
+    if (this.stage === "CH3_RITE" && villagerId === "jinbei" && !this.quests.flags.riteDone) {
+      this.quests.busy = true;
+      const v = g.villager("jinbei");
+      if (v) v.marker.visible = false;
+      if (!this.offeringsReady()) {
+        g.ui.dialogue.play(CH3.dialogues.riteNotReady, () => {
+          this.quests.busy = false;
+          if (v) v.marker.visible = true;
+        });
+        return true;
+      }
+      g.inventory.remove("plank", 5);
+      g.inventory.remove("rice", 5);
+      g.inventory.remove("feast", 1);
+      SFX.quest();
+      g.ui.dialogue.play(CH3.dialogues.riteScene, () => {
+        this.quests.busy = false;
+        this.quests.flags.riteDone = true;
+        g.onStageChanged(); // 目標表示を「船出」に更新
+        g.setVillagerMarker("watari", true);
+      });
+      return true;
+    }
+    // 船出（授職後にワタリへ）→ クラーケン襲撃。
+    if (this.stage === "CH3_RITE" && villagerId === "watari" && this.quests.flags.riteDone) {
+      this.quests.busy = true;
+      const v = g.villager("watari");
+      if (v) v.marker.visible = false;
+      g.ui.dialogue.play(CH3.dialogues.departTalk, () => {
+        g.ui.dialogue.choice(CH3.dialogues.departChoice, CH3.dialogues.departOptions, (i) => {
+          this.quests.busy = false;
+          if (i === 0) {
+            this.quests.setStage("CH3_DEFENSE", true);
+            g.startDefense("kraken");
+          } else if (v) {
+            v.marker.visible = true;
+          }
+        });
+      });
+      return true;
+    }
+    return false;
+  }
+
+  onRaidEnd(win) {
+    if (this.stage !== "CH3_DEFENSE") return false;
+    if (win) {
+      this.quests.busy = true;
+      SFX.quest();
+      this.game.ui.dialogue.play(CH3.dialogues.defenseWin, () => {
+        // 出航エンディング（第1章と対になる演出）→ 本島編・完。
+        this.game.ui.playEnding(() => {
+          this.quests.busy = false;
+          this.quests.setStage("CH3_DONE");
+        }, { lines: CH3.ending });
+      });
+    } else {
+      this.play(CH3.dialogues.defenseLose, () => {
+        this.quests.setStage("CH3_RITE");
+        this.game.setVillagerMarker("watari", true);
+      });
+    }
+    return true;
+  }
+}
+
+// クラーケン防衛戦の構成（DefenseEvent.start に渡す）。守る対象＝船。
+export function krakenDefenseConfig() {
+  const s = PLACES.ship;
+  const cx = s.x + 2, cz = s.z + 2;
+  return {
+    label: "⛵ 船",
+    waves: [
+      { label: "第1波", spawns: [["squid", 5]] },
+      { label: "第2波", spawns: [["squid", 6]] },
+      { label: "最終波", spawns: [["kraken", 1], ["kraken_arm", 4]] },
+    ],
+    // 海峡の水面の湧き口（イカ用）。
+    gates: [
+      { x: cx - 6, z: cz + 3 },
+      { x: cx + 6, z: cz + 2 },
+      { x: cx, z: cz + 6 },
+    ],
+    target: { x: cx, y: DECK_Y, z: cz, halfW: 2.6 },
+    // クラーケン本体は船の上に覆いかぶさり、触手を船べりに這わせる（甲板から届く）。
+    kraken: { x: cx, y: DECK_Y + 0.6, z: cz, arms: 4, ring: 2.0 },
+  };
+}

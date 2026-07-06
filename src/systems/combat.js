@@ -15,6 +15,12 @@ export class CombatSystem {
 
   hurtMonster(m, dmg, fromPos) {
     if (m.dead) return;
+    // 章ボス（クラーケン）は触手を全て折るまで無敵。
+    if (m.shielded) {
+      m.onHit();
+      this.game.throttledToast("krakenGuard", "🛡️ 触手を先に 断ち切れ！");
+      return;
+    }
     if (!m.takeDamage(dmg, fromPos, m.def.boss ? 1.2 : 6)) return;
     m.onHit();
     SFX.hitMonster();

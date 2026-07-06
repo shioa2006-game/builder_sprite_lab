@@ -437,10 +437,13 @@ export class UI {
     this.bookOverlay.classList.add("hidden");
   }
 
-  playEnding(cb) {
+  // 第1章のエンディング（既定）。opts.lines を渡すと任意の文面を流せる
+  // （第3章の出航エンディングで使用）。
+  playEnding(cb, opts = {}) {
     this.ending.classList.remove("hidden");
-    this.ending.innerHTML = `
-      <div class="ending-scroll">
+    const body = opts.lines
+      ? opts.lines.map((l) => `<p${l.includes("本島編") ? ' class="ending-title"' : ""}>${l}</p>`).join("")
+      : `
         <p>勇者は、闇を払った。</p>
         <p>だが、光の中で生きる術は失われた。</p>
         <p>&nbsp;</p>
@@ -458,7 +461,10 @@ export class UI {
         <p>&nbsp;</p>
         <p class="ending-title">職をつぐ者 〜ジパング復興編〜</p>
         <p>&nbsp;</p>
-        <p>― 新ダーマ神殿を建てる旅が、いま始まる ―</p>
+        <p>― 新ダーマ神殿を建てる旅が、いま始まる ―`;
+    this.ending.innerHTML = `
+      <div class="ending-scroll">
+        ${body}
         <p class="ending-hint">（クリックで つづける）</p>
       </div>`;
     const close = () => {

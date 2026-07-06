@@ -154,6 +154,8 @@ export class DefenseEvent {
     this.interWave = 0;
     this.onEnd = null;
     this.boss = null;
+    this.krakenBody = null; // 第3章ボス本体
+    this.krakenArms = []; // 触手（全滅で本体の無敵が解ける）
     this.cfg = CH1_CONFIG;
     // 守る対象（isBanner 付きの仮想エンティティ）。第1章は null のままで、
     // main が bannerEntity を使う。田んぼ防衛では田の中心に置く。
@@ -172,6 +174,8 @@ export class DefenseEvent {
     this.bannerHp = this.bannerMaxHp;
     this.interWave = 2.5;
     this.boss = null;
+    this.krakenBody = null;
+    this.krakenArms = [];
     SFX.raidHorn();
   }
 
@@ -180,6 +184,23 @@ export class DefenseEvent {
     let gateIndex = 0;
     for (const [type, count] of def.spawns) {
       for (let i = 0; i < count; i += 1) {
+        // クラーケンは湧き口でなく、船の前の決め打ち位置へ（本体＋触手を環状に）。
+        if (type === "kraken" && this.cfg.kraken) {
+          const k = this.cfg.kraken;
+          const m = this.monsters.spawn("kraken", k.x, k.y, k.z, { raid: true });
+          this.boss = m;
+          this.krakenBody = m;
+          continue;
+        }
+        if (type === "kraken_arm" && this.cfg.kraken) {
+          const k = this.cfg.kraken;
+          const a = (i / Math.max(1, count)) * Math.PI * 2;
+          const ax = k.x + Math.cos(a) * k.ring;
+          const az = k.z + Math.sin(a) * k.ring;
+          const m = this.monsters.spawn("kraken_arm", ax, k.y, az, { raid: true });
+          this.krakenArms.push(m);
+          continue;
+        }
         const gate = this.cfg.gates[gateIndex % this.cfg.gates.length];
         gateIndex += 1;
         const x = gate.x + (Math.random() - 0.5) * 4;
@@ -191,6 +212,19 @@ export class DefenseEvent {
       }
     }
     return def.label;
+  }
+
+  // 触手が全て折れたらクラーケン本体の無敵を解き、海面から浮上させる。
+  updateKraken(ui) {
+    const body = this.krakenBody;
+    if (!body || body.dead || !body.shielded) return;
+    if (this.krakenArms.length === 0) return;
+    if (!this.krakenArms.every((a) => a.dead)) return;
+    body.shielded = false;
+    body.pos.y += 0.9;
+    body.onHit();
+    ui.toast("💥 触手を すべて断った！ クラーケンの 本体が 浮上した！");
+    SFX.raidHorn();
   }
 
   damageBanner(amount) {
@@ -211,6 +245,7 @@ export class DefenseEvent {
       }
       return;
     }
+    this.updateKraken(ui);
     if (this.monsters.count(true) === 0) {
       this.wave += 1;
       if (this.wave >= this.cfg.waves.length) {
@@ -230,6 +265,8 @@ export class DefenseEvent {
       if (m.raid) this.monsters.remove(m);
     }
     this.boss = null;
+    this.krakenBody = null;
+    this.krakenArms = [];
     if (this.onEnd) this.onEnd(win);
   }
 }

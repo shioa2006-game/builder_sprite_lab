@@ -25,6 +25,7 @@ export const ITEMS = {
   waterway: { name: "用水路", kind: "block", block: B.WATERWAY, tile: "waterway_top", stack: 99 },
   kamado: { name: "かまど", kind: "block", block: B.KAMADO, icon: "🍳", stack: 3 },
   table: { name: "ちゃぶ台", kind: "block", block: B.TABLE, icon: "🪑", stack: 5 },
+  sail: { name: "帆", kind: "block", block: B.SAIL, tile: "sail", stack: 20 },
   // materials
   straw: { name: "わら", kind: "material", icon: "🌾", stack: 99 },
   copper: { name: "銅こうせき", kind: "material", icon: "🟠", stack: 99 },
@@ -36,6 +37,10 @@ export const ITEMS = {
   hide: { name: "けもの皮", kind: "material", icon: "🐾", stack: 99 },
   fish: { name: "さかな", kind: "material", icon: "🐟", stack: 99 },
   mushroom: { name: "きのこ", kind: "material", icon: "🍄", stack: 99 },
+  // 第3章
+  rope: { name: "ロープ", kind: "material", icon: "🪢", stack: 99 },
+  sailcloth: { name: "帆布", kind: "material", icon: "🧵", stack: 99 },
+  squid_ink: { name: "イカスミ", kind: "material", icon: "⚫", stack: 99 },
   // tools / weapons / armor
   hammer_wood: { name: "木のハンマー", kind: "tool", tier: 0, speed: 1, icon: "🔨" },
   hammer_stone: { name: "石のハンマー", kind: "tool", tier: 1, speed: 2, icon: "⚒️" },
@@ -51,6 +56,7 @@ export const ITEMS = {
   grilled_fish: { name: "焼き魚", kind: "food", heal: 16, icon: "🍢", stack: 99, buff: { t: 90, atk: 1, regen: 0.5 } },
   mushroom_soup: { name: "きのこ汁", kind: "food", heal: 14, icon: "🍲", stack: 99, buff: { t: 90, atk: 0, regen: 1.0 } },
   feast: { name: "ごちそう膳", kind: "food", heal: 30, icon: "🍱", stack: 20, buff: { t: 150, atk: 2, regen: 1.0 } },
+  squid_soup: { name: "イカスミ汁", kind: "food", heal: 18, icon: "🍜", stack: 99, buff: { t: 110, atk: 1, regen: 0.8 } },
 };
 
 // unlock: quest stage id at which the recipe appears (see quests.js STAGES).
@@ -83,6 +89,11 @@ export const RECIPES = [
   { out: "grilled_fish", n: 1, cost: { fish: 1 }, station: "kamado", unlock: "COOK_TOGETHER" },
   { out: "mushroom_soup", n: 1, cost: { mushroom: 2, herb: 1 }, station: "kamado", unlock: "COOK_TOGETHER" },
   { out: "feast", n: 1, cost: { rice: 2, fish: 1, mushroom: 1 }, station: "kamado", unlock: "COOK_TOGETHER" },
+  // --- 第3章「旅立ちの港」---------------------------------------------------
+  { out: "squid_soup", n: 1, cost: { squid_ink: 1, mushroom: 1 }, station: "kamado", unlock: "CH3_LIGHTHOUSE" },
+  { out: "rope", n: 1, cost: { hide: 2 }, station: "bench", unlock: "CH3_MAST" }, // 未利用だったけもの皮の回収
+  { out: "sailcloth", n: 1, cost: { straw: 3 }, station: "bench", unlock: "CH3_SAIL" },
+  { out: "sail", n: 1, cost: { sailcloth: 2, rope: 1 }, station: "bench", unlock: "CH3_SAIL" },
 ];
 
 // Item id for a block id (for drops / blueprint material lists).

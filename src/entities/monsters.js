@@ -12,6 +12,8 @@ const RAT_A = new URL("../../assets/nonhumanoids/field_rat_idle_a_8dir.png", imp
 const RAT_B = new URL("../../assets/nonhumanoids/field_rat_idle_b_8dir.png", import.meta.url).href;
 const DORO_A = new URL("../../assets/nonhumanoids/dorotabo_idle_a_8dir.png", import.meta.url).href;
 const DORO_B = new URL("../../assets/nonhumanoids/dorotabo_idle_b_8dir.png", import.meta.url).href;
+const SQUID_A = new URL("../../assets/nonhumanoids/squid_idle_a_8dir.png", import.meta.url).href;
+const SQUID_B = new URL("../../assets/nonhumanoids/squid_idle_b_8dir.png", import.meta.url).href;
 
 export const MONSTER_TYPES = {
   slime: {
@@ -61,6 +63,36 @@ export const MONSTER_TYPES = {
     drops: [["clay", 6, 10], ["copper", 2, 3]],
     tint: 0xd08a6a,
     boss: true,
+  },
+  // --- 第3章: 旅立ちの港 -------------------------------------------------------
+  squid: {
+    // 夜の海峡の水面に湧く。flying 扱いで海面上をふわふわ漂う（陸には上がらない）。
+    name: "イカ",
+    sheets: [SQUID_A, SQUID_B],
+    hp: 6, atk: 2, scale: 0.95, flying: true, aggro: 7, speed: 2.6,
+    drops: [["squid_ink", 1, 2]],
+    tint: 0xffffff,
+  },
+  kraken: {
+    // 章ボス本体（8方向ビルボードの拡大＋色替え）。触手を全て折るまで無敵。
+    name: "クラーケン",
+    sheets: [SQUID_A, SQUID_B],
+    hp: 60, atk: 5, scale: 2.8, flying: true, aggro: 40, speed: 0,
+    drops: [["squid_ink", 8, 12], ["copper", 2, 3]],
+    tint: 0x6a4a7a,
+    boss: true,
+    rooted: true,
+    shielded: true, // 触手が全滅するまで本体はダメージを受けない
+  },
+  kraken_arm: {
+    // クラーケンの触手。3D の円錐メッシュで表現し、各本にHPがある。
+    name: "触手",
+    sheets: [SQUID_A, SQUID_B],
+    hp: 14, atk: 4, scale: 1.0, flying: true, aggro: 40, speed: 0,
+    drops: [["squid_ink", 0, 1]],
+    tint: 0x7a5a8a,
+    rooted: true,
+    tentacle: true,
   },
 };
 
@@ -118,6 +150,21 @@ export class Monster extends Entity {
     this.hpBar.visible = false;
     this.root.add(this.hpBar);
 
+    // 章ボス: 触手を折るまで本体は無敵（DefenseEvent が解除する）。
+    this.shielded = !!def.shielded;
+    // 触手は 3D の円錐メッシュで描く（ビルボードは隠す）。
+    if (def.tentacle) {
+      this.sprite.group.visible = false;
+      const tGeom = new THREE.CylinderGeometry(0.08, 0.34, 2.7, 7);
+      tGeom.translate(0, 1.35, 0); // 根元を原点に置く（根元支点でしなる）
+      this.tentacle = new THREE.Mesh(
+        tGeom,
+        new THREE.MeshStandardMaterial({ color: def.tint, roughness: 0.85, metalness: 0.0 }),
+      );
+      this.root.add(this.tentacle);
+      this.hpBar.position.y = 2.4;
+    }
+
     this.moveTimer = Math.random() * 2;
     this.attackCd = 0;
     this.stuckTime = 0;
@@ -155,6 +202,7 @@ export class Monster extends Entity {
       this.deathT += dt;
       const s = Math.max(0, 1 - this.deathT * 3);
       this.sprite.group.scale.setScalar(s);
+      if (this.tentacle) this.tentacle.scale.setScalar(s);
       this.root.position.copy(this.pos);
       return;
     }
@@ -167,7 +215,9 @@ export class Monster extends Entity {
     const target = this.chooseTarget(ctx);
     const speed = this.def.speed;
 
-    if (this.def.flying) {
+    if (this.def.rooted) {
+      this.updateRooted(dt, ctx);
+    } else if (this.def.flying) {
       this.updateBat(dt, ctx, target, speed);
     } else {
       this.updateSlime(dt, ctx, target, speed);
@@ -302,6 +352,28 @@ export class Monster extends Entity {
     }
   }
 
+  // クラーケン本体／触手: その場に留まり、しなりながら周期的に叩く。
+  updateRooted(dt, ctx) {
+    this.vel.set(0, 0, 0); // 動かない・浮いたまま
+    if (this.tentacle) {
+      const t = ctx.time * 1.7 + this.anchor.x;
+      this.tentacle.rotation.z = Math.sin(t) * 0.55;
+      this.tentacle.rotation.x = Math.cos(t * 0.8) * 0.3;
+    }
+    // 守る対象（船）を周期的に叩き、近くのプレイヤー/住民も薙ぐ。
+    if (this.attackCd <= 0) {
+      this.attackCd = 1.7;
+      if (ctx.bannerEntity) ctx.attackEntity(ctx.bannerEntity, this.def.atk, this.pos);
+      for (const e of [ctx.player, ...ctx.villagers]) {
+        if (e.dead || e.down) continue;
+        if (this.pos.distanceTo(e.pos) < 2.6) {
+          ctx.attackEntity(e, this.def.atk, this.pos);
+          break;
+        }
+      }
+    }
+  }
+
   onHit() {
     this.flashT = 0.15;
   }
@@ -346,7 +418,17 @@ export class MonsterManager {
       const z = 4 + Math.floor(Math.random() * (WORLD.D - 8));
       const distBase = Math.hypot(x - ctx.basePos.x, z - ctx.basePos.z);
       const distPlayer = Math.hypot(x - ctx.player.pos.x, z - ctx.player.pos.z);
-      if (distBase < 17 || distPlayer < 9) continue;
+      if (distPlayer < 9) continue;
+      // 第3章: 夜、北の島と南をへだてる海峡の水面にイカが湧く（海面上に漂う）。
+      if (
+        ctx.ch3 && ctx.isNight &&
+        z >= WORLD.NORTH_D - 14 && z <= WORLD.NORTH_D + 2 &&
+        ctx.world.get(x, WORLD.WATER_LEVEL, z) === B.WATER
+      ) {
+        this.spawn("squid", x + 0.5, WORLD.WATER_LEVEL + 1.2, z + 0.5);
+        return;
+      }
+      if (distBase < 17) continue;
       const y = ctx.world.terrainSurfaceY(x, z); // real ground, not a tree canopy
       if (y <= WORLD.WATER_LEVEL + 1) continue; // no spawning in the sea
       // エリア別スポーン: 南の田の村（z >= NORTH_D+6）は昼=おおねずみ、
@@ -371,8 +453,8 @@ export class MonsterManager {
       // Despawn far-away ambient monsters (day bats burn off at dawn).
       if (!m.dead && !m.raid) {
         const far = Math.hypot(m.pos.x - ctx.player.pos.x, m.pos.z - ctx.player.pos.z) > 42;
-        const dayBat = m.type === "bat" && !ctx.isNight && Math.random() < dt * 0.15;
-        if (far || dayBat) this.remove(m);
+        const dayBurn = (m.type === "bat" || m.type === "squid") && !ctx.isNight && Math.random() < dt * 0.15;
+        if (far || dayBurn) this.remove(m);
       }
     }
   }

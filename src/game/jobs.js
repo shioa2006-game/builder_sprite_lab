@@ -42,6 +42,16 @@ export const JOBS = {
       return Math.min(1, (game.quests.counters.cooked ?? 0) / 3);
     },
   },
+  sailor: {
+    name: "船乗りの書",
+    lockedDesc: "白紙のページ……。船を直し、帆を上げれば 文字は戻るはず。",
+    revivedDesc: "ワタリの手で よみがえった。潮風と羅針盤、海をゆく者の書。",
+    progress(game) {
+      const bp = game.blueprints.completed;
+      const done = [bp.has("ship_hull"), bp.has("ship_mast"), bp.has("ship_sail")];
+      return done.filter(Boolean).length / done.length;
+    },
+  },
 };
 
 export class JobManager {

@@ -1,6 +1,7 @@
 import { PLACES } from "../world/world.js";
 import { SFX } from "./sfx.js";
 import { Chapter2 } from "./quests2.js";
+import { Chapter3 } from "./quests3.js";
 
 // Linear story stages, in order.
 export const STAGE_ORDER = [
@@ -28,6 +29,16 @@ export const STAGE_ORDER = [
   "PADDY_PREP",
   "PADDY_DEFENSE",
   "CH2_DONE",
+  // --- 第3章「旅立ちの港」（進行は quests3.js、脚本は content/chapter3.js） ---
+  "CH3_INTRO",
+  "CH3_DOCK",
+  "CH3_LIGHTHOUSE",
+  "CH3_HULL",
+  "CH3_MAST",
+  "CH3_SAIL",
+  "CH3_RITE",
+  "CH3_DEFENSE",
+  "CH3_DONE",
 ];
 
 export const stageIndex = (s) => STAGE_ORDER.indexOf(s);
@@ -44,11 +55,18 @@ export class QuestManager {
     this.flags = {};
     this.busy = false; // a cutscene/dialogue is running
     this.ch2 = new Chapter2(this);
+    this.ch3 = new Chapter3(this);
   }
 
-  // 第2章のステージか（CH2_INTRO 以降は quests2.js に委譲する）。
+  // 第2章のステージか（CH2_INTRO..CH3_INTRO の手前まで quests2.js に委譲）。
   isCh2() {
-    return stageIndex(this.stage) >= stageIndex("CH2_INTRO");
+    const i = stageIndex(this.stage);
+    return i >= stageIndex("CH2_INTRO") && i < stageIndex("CH3_INTRO");
+  }
+
+  // 第3章のステージか（CH3_INTRO 以降は quests3.js に委譲する）。
+  isCh3() {
+    return stageIndex(this.stage) >= stageIndex("CH3_INTRO");
   }
 
   setStage(stage, silent = false) {
@@ -94,7 +112,7 @@ export class QuestManager {
       case "POSTGAME":
         return "ジパングの復興は続く…（自由に建築しよう）";
       default:
-        return this.isCh2() ? this.ch2.objectiveText() : "";
+        return this.isCh3() ? this.ch3.objectiveText() : this.isCh2() ? this.ch2.objectiveText() : "";
     }
   }
 
@@ -124,6 +142,10 @@ export class QuestManager {
   // Called every frame by the game loop.
   update() {
     if (this.busy) return;
+    if (this.isCh3()) {
+      this.ch3.update();
+      return;
+    }
     if (this.isCh2()) {
       this.ch2.update();
       return;
@@ -201,6 +223,7 @@ export class QuestManager {
   }
 
   onBlueprintComplete(id) {
+    if (this.ch3.onBlueprintComplete(id)) return;
     if (this.ch2.onBlueprintComplete(id)) return;
     if (id === "hut" && this.stage === "BUILD_HUT") {
       this.busy = true;
@@ -264,6 +287,7 @@ export class QuestManager {
   }
 
   onTalk(villagerId) {
+    if (this.ch3.onTalk(villagerId)) return true;
     if (this.ch2.onTalk(villagerId)) return true;
     const v = this.game.villager(villagerId);
     if (this.stage === "MEET_MINA" && villagerId === "mina") {
@@ -336,6 +360,7 @@ export class QuestManager {
   }
 
   onRaidEnd(win) {
+    if (this.ch3.onRaidEnd(win)) return;
     if (this.ch2.onRaidEnd(win)) return;
     if (this.stage !== "DEFENSE") return;
     if (win) {
