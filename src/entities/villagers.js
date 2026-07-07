@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Entity, GRAVITY } from "./entity.js";
 import { HumanoidRig } from "./rig.js";
-import { PLACES } from "../world/world.js";
+import { PLACES, WORLD } from "../world/world.js";
 
 const HUMANOIDS = (file) => new URL(`../../assets/humanoids/${file}`, import.meta.url).href;
 
@@ -225,17 +225,7 @@ export class Villager extends Entity {
       this.mealSeat = null;
       if (this.thinkTimer <= 0) {
         this.thinkTimer = 3 + Math.random() * 4;
-        if (Math.random() < 0.65) {
-          const a = Math.random() * Math.PI * 2;
-          const r = 1.5 + Math.random() * 4;
-          this.moveTarget = new THREE.Vector3(
-            this.home.x + Math.cos(a) * r,
-            this.home.y,
-            this.home.z + Math.sin(a) * r,
-          );
-        } else {
-          this.moveTarget = null;
-        }
+        this.moveTarget = Math.random() < 0.65 ? this.pickWanderTarget(ctx.world) : null;
       }
       desired = this.moveTarget;
     }
@@ -314,6 +304,23 @@ export class Villager extends Entity {
     this.talkPause = 4;
     this.vel.x = 0;
     this.vel.z = 0;
+  }
+
+  // 平時の徘徊先を home のまわりから選ぶ。**水没した列は選ばない**（波打ち際に
+  // home があると徘徊円の半分が海になり、住民がしょっちゅう海の中に立ってしまう。
+  // 第3章で持ち場が漂着の浜になった後に顕在化）。桟橋などの水上の床は
+  // terrainSurfaceY が床の高さを返すため、徘徊先として選べる。
+  pickWanderTarget(world) {
+    for (let i = 0; i < 4; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.5 + Math.random() * 4;
+      const x = this.home.x + Math.cos(a) * r;
+      const z = this.home.z + Math.sin(a) * r;
+      if (world.terrainSurfaceY(x, z) > WORLD.WATER_LEVEL) {
+        return new THREE.Vector3(x, this.home.y, z);
+      }
+    }
+    return null; // まわりが海ばかりなら今回はその場で過ごす
   }
 
   // 北の島(z<橋北端)と南の村(z>橋南端)をまたぐ移動は、直進せず必ず橋

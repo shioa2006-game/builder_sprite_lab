@@ -45,6 +45,22 @@ try {
   expect(r.sameSide.x === 25 && r.sameSide.z === 40, `同じ島は直進 (${JSON.stringify(r.sameSide)})`);
   expect(r.inStraitTarget.x === 39 && r.inStraitTarget.z === 59, `海峡内が目的地なら直進（防衛戦の船） (${JSON.stringify(r.inStraitTarget)})`);
 
+  // --- 徘徊先の水没マス回避: 波打ち際が home でも海の中を徘徊先に選ばない ----------
+  const wander = await page.evaluate(() => {
+    const g = window.__game;
+    const v = g.spawnVillager("gonta", 34, 54); // 漂着の浜＝波打ち際（第3章の介抱シーンの持ち場）
+    v.home.set(34.5, 5, 54.5);
+    let land = 0, water = 0, none = 0;
+    for (let i = 0; i < 300; i += 1) {
+      const t = v.pickWanderTarget(g.world);
+      if (!t) { none += 1; continue; }
+      if (g.world.terrainSurfaceY(t.x, t.z) > 3) land += 1; else water += 1;
+    }
+    return { land, water, none };
+  });
+  expect(wander.water === 0, `徘徊先に水没マスを選ばない (300回中 water=${wander.water})`);
+  expect(wander.land > 0, `陸側の徘徊先は選べる (land=${wander.land})`);
+
   expect(errors.length === 0, `コンソールエラーゼロ (${JSON.stringify(errors.slice(0, 5))})`);
   console.log("routing.test: PASS");
 } finally {
