@@ -23,8 +23,13 @@ try {
     g.quests.setStage("POSTGAME", true);
     g.quests.flags.postgameDay = g.daynight.day - 1; // 「翌朝」条件を満たす
   });
-  await advanceToStage(page, "FIX_BRIDGE"); // ①ジンベエの導入会話を進めつつ到達を待つ
-  expect((await stage(page)) === "FIX_BRIDGE", "翌朝にCH2が始まりFIX_BRIDGEへ");
+  // 翌朝、章開幕はジンベエに！が付く（会話は自動再生されない）。
+  await waitForStage(page, "CH2_INTRO", { timeout: 15000 });
+  const jinbeiMarked = await page.evaluate(() => !!window.__game.villager("jinbei")?.marker?.visible);
+  expect(jinbeiMarked, "CH2_INTROでジンベエに！マーカー");
+  await page.evaluate(() => window.__game.quests.onTalk("jinbei")); // 話しかけて開幕
+  await advanceToStage(page, "FIX_BRIDGE"); // ①導入会話を進めつつ到達を待つ
+  expect((await stage(page)) === "FIX_BRIDGE", "ジンベエと話すとFIX_BRIDGEへ");
   const bp1 = await page.evaluate(() => window.__game.blueprints.active?.id);
   expect(bp1 === "bridge", `橋の設計図が起動 (${bp1})`);
 
@@ -53,13 +58,18 @@ try {
   expect((await stage(page)) === "REACH_VILLAGE", "橋完成でREACH_VILLAGEへ");
   expect(await page.evaluate(() => window.__game.southOpen), "southOpen が true");
 
-  // --- 南の村へ → イナホとの出会い ----------------------------------------------------
+  // --- 南の村へ → イナホとの出会い（！付きイナホに話しかけて始まる）------------------
+  const inahoMarked = await page.evaluate(() => !!window.__game.villager("inaho")?.marker?.visible);
+  expect(inahoMarked, "橋完成でイナホが村に現れ！マーカーが付く");
   await page.evaluate(() => {
     const g = window.__game;
-    g.player.pos.set(36.5, 5.1, 82.5);
+    g.player.pos.set(36.5, 5.1, 82.5); // 村へ移動（旧: この座標到達だけで会話が自動再生されていた）
   });
+  await page.waitForTimeout(400);
+  expect((await stage(page)) === "REACH_VILLAGE", "村に入っただけでは会話は始まらない");
+  await page.evaluate(() => window.__game.quests.onTalk("inaho")); // 話しかけて出会いの会話
   await advanceToStage(page, "REPAIR_PADDY"); // ③イナホ・ミナの会話
-  expect((await stage(page)) === "REPAIR_PADDY", "村到着でREPAIR_PADDYへ");
+  expect((await stage(page)) === "REPAIR_PADDY", "イナホと話すとREPAIR_PADDYへ");
   const roster = await page.evaluate(() => window.__game.villagers.map((v) => v.id));
   expect(roster.includes("inaho"), `イナホが登場 (${roster})`);
   const bp2 = await page.evaluate(() => window.__game.blueprints.active?.id);

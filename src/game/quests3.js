@@ -39,6 +39,8 @@ export class Chapter3 {
   }
 
   // CH2_DONE の翌朝に第3章が始まる（Chapter2.update から毎フレーム呼ばれる）。
+  // 会話は自動再生しない。浜に倒れたワタリに！を付け、村人たちを浜へ集めて
+  // 「見に行って話しかけたら始まる」方式（開幕の会話は登場人物が全員その場にいる）。
   maybeStart() {
     const { flags } = this.quests;
     const { day, hour } = this.game.daynight;
@@ -47,19 +49,15 @@ export class Chapter3 {
       return;
     }
     if (day > flags.ch3Day && hour >= 6 && hour < 19) {
-      this.quests.setStage("CH3_INTRO", true);
-      // 一行を港（漂着の浜・拠点）へ集める。ワタリは浜に流れ着く。
+      // 浜にボロ船とワタリが打ち上がり、気づいた村人が介抱に集まっている。
       const g = this.game;
       g.spawnVillager("watari", PLACES.spawn.x + 1, PLACES.spawn.z);
+      this.relocate("pino", PLACES.spawn.x - 1, PLACES.spawn.z - 2); // 第一発見者
+      this.relocate("inaho", PLACES.spawn.x + 2, PLACES.spawn.z - 1); // 介抱役（お茶とおにぎり）
+      this.relocate("mina", PLACES.spawn.x - 2, PLACES.spawn.z + 1);
+      this.relocate("gonta", PLACES.spawn.x + 4, PLACES.spawn.z - 1);
       this.relocate("jinbei", PLACES.base.x + 1, PLACES.base.z + 3);
-      this.relocate("pino", PLACES.base.x - 2, PLACES.base.z + 2);
-      this.relocate("mina", PLACES.spawn.x - 2, PLACES.spawn.z - 1);
-      this.relocate("gonta", PLACES.spawn.x + 3, PLACES.spawn.z - 1);
-      this.relocate("inaho", PLACES.base.x + 3, PLACES.base.z + 1);
-      this.play(CH3.dialogues.intro, () => {
-        g.blueprints.activate("pier", PLACES.pier, DECK_Y);
-        this.quests.setStage("CH3_DOCK");
-      });
+      this.quests.setStage("CH3_INTRO"); // ！マーカーは updateQuestMarkers が導出
     }
   }
 
@@ -114,8 +112,7 @@ export class Chapter3 {
       g.setBaseLevel(5);
       this.quests.busy = false;
       this.play(CH3.dialogues.sailorBookRevived, () => {
-        this.quests.setStage("CH3_RITE");
-        g.setVillagerMarker("jinbei", true);
+        this.quests.setStage("CH3_RITE"); // ！（ジンベエ）は updateQuestMarkers が導出
       });
     });
   }
@@ -128,15 +125,20 @@ export class Chapter3 {
 
   onTalk(villagerId) {
     const g = this.game;
+    // 章の開幕: 浜に倒れたワタリに話しかけると始まる。
+    if (this.stage === "CH3_INTRO" && villagerId === "watari") {
+      this.play(CH3.dialogues.intro, () => {
+        g.blueprints.activate("pier", PLACES.pier, DECK_Y);
+        this.quests.setStage("CH3_DOCK");
+      });
+      return true;
+    }
     // 授職の儀: ジンベエに供物を捧げる。
     if (this.stage === "CH3_RITE" && villagerId === "jinbei" && !this.quests.flags.riteDone) {
       this.quests.busy = true;
-      const v = g.villager("jinbei");
-      if (v) v.marker.visible = false;
       if (!this.offeringsReady()) {
         g.ui.dialogue.play(CH3.dialogues.riteNotReady, () => {
           this.quests.busy = false;
-          if (v) v.marker.visible = true;
         });
         return true;
       }
@@ -147,24 +149,19 @@ export class Chapter3 {
       g.ui.dialogue.play(CH3.dialogues.riteScene, () => {
         this.quests.busy = false;
         this.quests.flags.riteDone = true;
-        g.onStageChanged(); // 目標表示を「船出」に更新
-        g.setVillagerMarker("watari", true);
+        g.onStageChanged(); // 目標と！マーカー（→ワタリ）を更新
       });
       return true;
     }
     // 船出（授職後にワタリへ）→ クラーケン襲撃。
     if (this.stage === "CH3_RITE" && villagerId === "watari" && this.quests.flags.riteDone) {
       this.quests.busy = true;
-      const v = g.villager("watari");
-      if (v) v.marker.visible = false;
       g.ui.dialogue.play(CH3.dialogues.departTalk, () => {
         g.ui.dialogue.choice(CH3.dialogues.departChoice, CH3.dialogues.departOptions, (i) => {
           this.quests.busy = false;
           if (i === 0) {
             this.quests.setStage("CH3_DEFENSE", true);
             g.startDefense("kraken");
-          } else if (v) {
-            v.marker.visible = true;
           }
         });
       });
@@ -187,8 +184,7 @@ export class Chapter3 {
       });
     } else {
       this.play(CH3.dialogues.defenseLose, () => {
-        this.quests.setStage("CH3_RITE");
-        this.game.setVillagerMarker("watari", true);
+        this.quests.setStage("CH3_RITE"); // riteDone 済みなので！はワタリに戻る
       });
     }
     return true;
