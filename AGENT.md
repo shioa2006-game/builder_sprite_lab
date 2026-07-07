@@ -112,7 +112,11 @@ node tools/normalize_sheet.mjs art_src/<name>_body_8dir.src.png assets/humanoids
 
 - 手描きの原画は `art_src/*_body_8dir.src.png`、ゲーム読込用は `assets/humanoids/*_body_8dir.png`（ツールの出力）。
   原画を `assets/` 配下に置かないこと（Vite の動的URL glob で `dist` に混入する）。
-- `tests/e2e/sheets.test.mjs`（`npm run test:e2e` / CI）が「セル境界はみ出し無し」を自動検査。
+- **新キャラの画像は必ずこの手順を通すこと。生画像を `assets/humanoids/` に直置きすると
+  方向ごとに中心がドリフトして描画が崩れる**（ワタリの事例: 中心 0.344〜0.559）。
+- `tests/e2e/sheets.test.mjs`（`npm run test:e2e` / CI）が自動検査する:
+  「セル境界はみ出し無し」（全シート・FAIL）＋「中心がセル中央 u 0.46〜0.53」
+  （`assets/humanoids/` のみ・FAIL＝正規化し忘れ検知。主人公シートは警告のみ）。
   規約外シートを入れると PR が赤くなる。**リグ側に方向別 artCenters 等の個別チューニングを
   足して回避しないこと**（頭と胴で別中心になり首折れの原因になる。Codex #30 の失敗例）。
 

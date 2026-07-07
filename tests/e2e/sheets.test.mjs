@@ -15,10 +15,17 @@ const { PNG } = pngjs;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ALPHA = 24;
 const EDGE_MARGIN = 0.02; // 絵がセル左右端(この余白)に触れていたら「はみ出し」
-// 中心ズレは警告のみ(FAILにしない): 主人公シートのように中心が0.33〜0.61でも
-// セル内に収まり頭胴が同一中心なら描画は崩れない(実害は「はみ出し」の方)。
+// 中心ズレの扱いは置き場所で分ける:
+// - assets/humanoids/ … normalize_sheet.mjs の出力を置く規約のディレクトリなので、
+//   中心ズレ＝正規化し忘れ(生画像の直置き)として **FAIL**。既存の健全なシートは
+//   全セル 0.488〜0.508 に収まる。ワタリの生画像は 0.344〜0.559 と方向ごとに
+//   ドリフトしており、警告どまりだったため CI を素通りして描画が崩れた（再発防止）。
+// - assets/ 直下(主人公) … 中心 0.33〜0.61 でもセル内に収まり描画は崩れない実績が
+//   あるため、従来どおり警告のみ。
 const CENTER_MIN = 0.44;
 const CENTER_MAX = 0.56;
+const STRICT_CENTER_MIN = 0.46;
+const STRICT_CENTER_MAX = 0.53;
 
 let failures = 0;
 let warnings = 0;
@@ -51,7 +58,7 @@ function cellArt(png, col, row) {
 
 const DIRS = ["front", "front_left", "left", "back_left", "back", "back_right", "right", "front_right"];
 
-function checkSheet(file) {
+function checkSheet(file, strictCenter) {
   const png = PNG.sync.read(fs.readFileSync(file));
   const name = path.basename(file);
   for (let i = 0; i < 8; i += 1) {
@@ -61,21 +68,32 @@ function checkSheet(file) {
     // ハード要件: 絵がセル境界をはみ出さない(はみ出すと固定窓が誤ピクセルを拾い描画が崩れる)。
     expect(art.u0 >= EDGE_MARGIN && art.u1 <= 1 - EDGE_MARGIN, `${tag}: 絵がセル境界をはみ出さない (u[${art.u0.toFixed(2)},${art.u1.toFixed(2)}])`);
     expect(art.v0 >= 0 && art.v1 <= 0.99, `${tag}: 縦がセル内に収まる (v[${art.v0.toFixed(2)},${art.v1.toFixed(2)}])`);
-    // 品質警告: 中心がセル中央から外れている(崩れはしないが framing がずれる)。
-    warn(art.center >= CENTER_MIN && art.center <= CENTER_MAX, `${tag}: 絵の中心がセル中央から外れている (u=${art.center.toFixed(3)}) — 気になれば tools/normalize_sheet.mjs`);
+    if (strictCenter) {
+      // humanoids/ は正規化済みが規約: 中心ズレ＝正規化し忘れなので FAIL。
+      expect(
+        art.center >= STRICT_CENTER_MIN && art.center <= STRICT_CENTER_MAX,
+        `${tag}: 中心がセル中央にある=正規化済み (u=${art.center.toFixed(3)}) — 原画を art_src/ に置き tools/normalize_sheet.mjs で生成する`,
+      );
+    } else {
+      // 品質警告: 中心がセル中央から外れている(崩れはしないが framing がずれる)。
+      warn(art.center >= CENTER_MIN && art.center <= CENTER_MAX, `${tag}: 絵の中心がセル中央から外れている (u=${art.center.toFixed(3)}) — 気になれば tools/normalize_sheet.mjs`);
+    }
   }
 }
 
-const dirs = [path.join(ROOT, "assets"), path.join(ROOT, "assets", "humanoids")];
+const dirs = [
+  { dir: path.join(ROOT, "assets"), strict: false },
+  { dir: path.join(ROOT, "assets", "humanoids"), strict: true },
+];
 const files = [];
-for (const d of dirs) {
-  for (const f of fs.readdirSync(d)) {
-    if (f.endsWith("_body_8dir.png") && !f.endsWith(".src.png")) files.push(path.join(d, f));
+for (const { dir, strict } of dirs) {
+  for (const f of fs.readdirSync(dir)) {
+    if (f.endsWith("_body_8dir.png") && !f.endsWith(".src.png")) files.push({ file: path.join(dir, f), strict });
   }
 }
-files.sort();
-console.log(`sheets: ${files.length} 枚を検査`);
-for (const f of files) checkSheet(f);
+files.sort((a, b) => a.file.localeCompare(b.file));
+console.log(`sheets: ${files.length} 枚を検査（humanoids/ は中心ズレもFAIL）`);
+for (const { file, strict } of files) checkSheet(file, strict);
 
 if (failures === 0) console.log(`sheets.test: PASS${warnings ? ` (中心ズレ警告 ${warnings} 件)` : ""}`);
 else { console.log(`sheets.test: FAIL (${failures} 件)`); process.exit(1); }
