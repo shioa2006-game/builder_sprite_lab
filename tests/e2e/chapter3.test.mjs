@@ -31,8 +31,13 @@ try {
     g.daynight.hour = 8;
     g.quests.flags.ch3Day = g.daynight.day - 1; // 「翌朝」条件を満たす
   });
+  // 翌朝、浜にワタリが現れ！が付く（会話は自動再生されない）。
+  await waitForStage(page, "CH3_INTRO", { timeout: 15000 });
+  const watariMarked = await page.evaluate(() => !!window.__game.villager("watari")?.marker?.visible);
+  expect(watariMarked, "CH3_INTROで浜のワタリに！マーカー");
+  await page.evaluate(() => window.__game.quests.onTalk("watari")); // 話しかけて開幕
   await advanceToStage(page, "CH3_DOCK"); // ①ワタリ漂着の会話 → 桟橋の設計図
-  expect((await stage(page)) === "CH3_DOCK", "翌朝にCH3が始まりCH3_DOCKへ");
+  expect((await stage(page)) === "CH3_DOCK", "ワタリと話すとCH3_DOCKへ");
   const bpDock = await page.evaluate(() => window.__game.blueprints.active?.id);
   expect(bpDock === "pier", `桟橋の設計図が起動 (${bpDock})`);
   expect(await page.evaluate(() => !!window.__game.villager("watari")), "ワタリが浜に登場");

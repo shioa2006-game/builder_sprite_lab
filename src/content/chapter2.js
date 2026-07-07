@@ -9,9 +9,9 @@ const BOOK = "ビルダーの書";
 export const CH2 = {
   // ステージごとのクエストログ（目標表示）。関数は game を受け取る。
   objectives: {
-    CH2_INTRO: () => "ジンベエの話を聞こう",
+    CH2_INTRO: () => "拠点にいる ジンベエと話そう（！）",
     FIX_BRIDGE: () => "南の谷にかかる橋を直そう",
-    REACH_VILLAGE: () => "橋を渡って 南の田の村へ行こう",
+    REACH_VILLAGE: () => "橋を渡って 南の村のイナホに話しかけよう（！）",
     REPAIR_PADDY: () => "設計図どおりに 用水路と田んぼを直そう",
     BUILD_KITCHEN: () => "設計図どおりに 食堂とかまどを建てよう",
     COOK_TOGETHER: (g) => `かまどで料理を作ろう（${Math.min(3, g.quests.counters.cooked ?? 0)}/3）`,

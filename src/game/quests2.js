@@ -31,16 +31,14 @@ export class Chapter2 {
   }
 
   // POSTGAME 中、社に祈った翌朝に第2章が始まる（QuestManager.update から毎フレーム）。
+  // 会話を自動再生せず、ジンベエに！を付けて「話しかけたら始まる」方式
+  //（時間経過トリガーだと、プレイヤーがどこにいても話者不在のまま会話が進んでしまう）。
   maybeStart() {
     const { flags } = this.quests;
     const { day, hour } = this.game.daynight;
     if (flags.postgameDay == null) return;
     if (day > flags.postgameDay && hour >= 6 && hour < 19) {
-      this.quests.setStage("CH2_INTRO", true);
-      this.play(CH2.dialogues.intro, () => {
-        this.game.blueprints.activate("bridge", PLACES.bridge, BRIDGE_DECK_Y);
-        this.quests.setStage("FIX_BRIDGE");
-      });
+      this.quests.setStage("CH2_INTRO"); // ！マーカーは updateQuestMarkers がステージから導出
     }
   }
 
@@ -51,22 +49,6 @@ export class Chapter2 {
     if (this.stage === "CH2_DONE") {
       this.quests.ch3.maybeStart();
       return;
-    }
-    // 村への到着: 橋を渡って南の集落圏に入ったら、イナホとの出会い。
-    if (this.stage === "REACH_VILLAGE" && g.player.pos.z > 76) {
-      const inaho = g.spawnVillager("inaho", PLACES.village.x, PLACES.village.z);
-      // ミナとゴンタも橋を渡って合流する（南の村が新しい持ち場になる）。
-      this.relocate("mina", PLACES.village.x - 3, PLACES.village.z + 2);
-      this.relocate("gonta", PLACES.village.x + 2, PLACES.village.z + 4);
-      this.play(CH2.dialogues.meetInaho, () => {
-        g.blueprints.activate(
-          "paddy",
-          PLACES.waterway,
-          g.world.pristineSurfaceY(PLACES.paddy.x + 2, PLACES.paddy.z + 1),
-        );
-        this.quests.setStage("REPAIR_PADDY");
-        if (inaho) inaho.marker.visible = false;
-      });
     }
     // 料理3回で料理人の書が復活。
     if (this.stage === "COOK_TOGETHER" && (this.quests.counters.cooked ?? 0) >= 3) {
@@ -88,6 +70,12 @@ export class Chapter2 {
       this.quests.flags.southOpen = true;
       SFX.levelup();
       this.play(CH2.dialogues.bridgeDone, () => {
+        // イナホは村に姿を見せ（！付き）、ミナとゴンタは先に村へ渡って待つ。
+        // 出会いの会話は「話しかけたら始まる」（旧: 座標 z>76 で自動再生され、
+        // 橋を渡っている途中に姿も見えないまま会話が始まっていた）。
+        g.spawnVillager("inaho", PLACES.village.x, PLACES.village.z);
+        this.relocate("mina", PLACES.village.x - 3, PLACES.village.z + 2);
+        this.relocate("gonta", PLACES.village.x + 2, PLACES.village.z + 4);
         this.quests.setStage("REACH_VILLAGE");
       });
       return true;
@@ -128,6 +116,27 @@ export class Chapter2 {
   }
 
   onTalk(villagerId) {
+    const g = this.game;
+    // 章の開幕: ジンベエに話しかけると南の村の話が始まる。
+    if (this.stage === "CH2_INTRO" && villagerId === "jinbei") {
+      this.play(CH2.dialogues.intro, () => {
+        g.blueprints.activate("bridge", PLACES.bridge, BRIDGE_DECK_Y);
+        this.quests.setStage("FIX_BRIDGE");
+      });
+      return true;
+    }
+    // 村での出会い: イナホに話しかけると田んぼ復旧へ。
+    if (this.stage === "REACH_VILLAGE" && villagerId === "inaho") {
+      this.play(CH2.dialogues.meetInaho, () => {
+        g.blueprints.activate(
+          "paddy",
+          PLACES.waterway,
+          g.world.pristineSurfaceY(PLACES.paddy.x + 2, PLACES.paddy.z + 1),
+        );
+        this.quests.setStage("REPAIR_PADDY");
+      });
+      return true;
+    }
     if (this.stage === "PADDY_PREP" && villagerId === "gonta") {
       const g = this.game;
       this.quests.busy = true;

@@ -323,6 +323,8 @@ class Game {
     if (v?.marker) v.marker.visible = visible;
   }
 
+  // ！マーカーは全てここでステージ（＋フラグ）から導出する。個別の場所で
+  // 命令的に点けるとセーブ→ロードで消える（ロード時はここしか走らないため）。
   updateQuestMarkers() {
     for (const v of this.villagers) {
       if (v.marker) v.marker.visible = false;
@@ -334,6 +336,18 @@ class Game {
       case "PREPARE":
       case "PADDY_PREP":
         this.setVillagerMarker("gonta", true);
+        break;
+      case "CH2_INTRO": // 第2章の開幕: ジンベエに話しかける
+        this.setVillagerMarker("jinbei", true);
+        break;
+      case "REACH_VILLAGE": // 橋を渡り、村のイナホに話しかける
+        this.setVillagerMarker("inaho", true);
+        break;
+      case "CH3_INTRO": // 第3章の開幕: 浜に倒れたワタリに話しかける
+        this.setVillagerMarker("watari", true);
+        break;
+      case "CH3_RITE": // 授職の儀（ジンベエ）→ 済んだら船出（ワタリ）
+        this.setVillagerMarker(this.quests.flags.riteDone ? "watari" : "jinbei", true);
         break;
       default:
         break;
