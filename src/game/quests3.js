@@ -38,6 +38,15 @@ export class Chapter3 {
     v.mealSeat = null;
   }
 
+  // 持ち場(home)だけを差し替える。テレポートせず、住民は自分の足で
+  // 新しい持ち場へ歩いて戻る（橋ルーティング＋水没マス回避があるので安全）。
+  rehome(id, x, z) {
+    const v = this.game.villager(id);
+    if (!v) return;
+    v.home.set(x + 0.5, this.game.world.terrainSurfaceY(x, z) + 0.1, z + 0.5);
+    v.moveTarget = null;
+  }
+
   // CH2_DONE の翌朝に第3章が始まる（Chapter2.update から毎フレーム呼ばれる）。
   // 会話は自動再生しない。浜に倒れたワタリに！を付け、村人たちを浜へ集めて
   // 「見に行って話しかけたら始まる」方式（開幕の会話は登場人物が全員その場にいる）。
@@ -73,6 +82,9 @@ export class Chapter3 {
         g.blueprints.activate("lighthouse", PLACES.lighthouse, g.world.pristineSurfaceY(PLACES.lighthouse.x, PLACES.lighthouse.z));
         this.quests.flags.squidWaters = true; // 夜、海峡にイカが湧き始める
         this.quests.setStage("CH3_LIGHTHOUSE");
+        // 以後、ワタリの持ち場は自分の桟橋（船乗りが港に立つ。桟橋の床は
+        // terrainSurfaceY が床高を返すため、水没マス回避の徘徊でも歩ける）。
+        this.rehome("watari", PLACES.pier.x, PLACES.pier.z + 3);
       });
       return true;
     }
@@ -130,6 +142,12 @@ export class Chapter3 {
       this.play(CH3.dialogues.intro, () => {
         g.blueprints.activate("pier", PLACES.pier, DECK_Y);
         this.quests.setStage("CH3_DOCK");
+        // 介抱の集まりは解散。それぞれの持ち場へ歩いて戻る（浜が home のままだと
+        // 波打ち際を徘徊し続けてしまう）。ワタリだけは浜で桟橋の完成を待つ。
+        this.rehome("pino", PLACES.base.x - 3, PLACES.base.z + 2);
+        this.rehome("gonta", PLACES.base.x + 3, PLACES.base.z - 3);
+        this.rehome("mina", PLACES.farm.x, PLACES.farm.z + 4);
+        this.rehome("inaho", PLACES.village.x, PLACES.village.z);
       });
       return true;
     }
